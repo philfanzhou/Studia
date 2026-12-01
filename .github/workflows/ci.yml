@@ -57,6 +57,9 @@ jobs:
           STUDENT_SCAN_TEST_CONNECTION: Host=127.0.0.1;Port=${{ job.services.postgres.ports['5432'] }};Username=postgres;Password=studia-ci;Database=postgres
         run: python3 tests/run_student_tests.py Release
 
+      - name: Check historical handoff tools
+        run: python3 -m py_compile script/ops/learning/*.py tests/integration/scripts/learning-handoff-rehearsal.py
+
       - name: Check startup configuration
         run: python3 -m unittest discover -s tests/deployment -p 'test_*.py'
 
