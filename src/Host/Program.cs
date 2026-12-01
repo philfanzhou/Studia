@@ -158,6 +158,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStudentHttpEndpoints();
+app.MapAdminStudentDirectory();
 app.MapImageUploadHttpEndpoints();
 app.MapSharedOriginalEndpoints();
 app.MapOssHttpEndpoints();

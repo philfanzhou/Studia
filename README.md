@@ -2,6 +2,12 @@
 
 Studia is a self-hosted learner service. It owns student profiles, account mappings, open subjects, learning images and listening records. Learning platforms call its internal HTTP API on port 5005. Studia integrates with Lexarbor and Doctheca and provides shared originals to authorized Emenda jobs.
 
+## Management system student search
+
+Emenda's admin backend can call `GET /api/admin/integrations/student-directory/search?q=<name>&page=1` on the internal Studia origin. Set `STUDIA_ADMIN_DIRECTORY_EMENDA_API_KEY` when using start.sh (configuration key `AdminStudentDirectory:EmendaApiKey`). Provision a dedicated random token of 32–4096 printable ASCII characters without spaces on both backends and send it in `X-Studia-Admin-Api-Key`. Use HTTPS outside a trusted private network.
+
+The endpoint accepts a trimmed name substring (1–100 characters). It returns `{ "success": true, "data": { "items": [{"id":"…","name":"…","grade":1}], "nextPage":null } }` with up to 20 profiles per page, ordered by name and ID. An empty result is a successful search. An unconfigured key yields 503, an invalid credential yields 401 and invalid input yields 400. Existing portal routes keep their current access contracts.
+
 ## Build and test
 
 Use the .NET 10 SDK. Run these commands from the repository root.
