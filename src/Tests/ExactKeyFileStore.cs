@@ -30,8 +30,6 @@ internal sealed class ExactKeyFileStore
         await source.CopyToAsync(target);
     }
 
-    internal Task<string> GetPresignedUrlAsync(string key, int expirySeconds = 3600) => Task.FromResult(GetFilePath(key));
-
     internal Task<bool> ObjectExistsAsync(string key) => Task.FromResult(File.Exists(GetFilePath(key)));
 
     internal Task<bool> DeleteAsync(string key)
