@@ -1,0 +1,45 @@
+using System.Globalization;
+using Ruoyu.Study.Common.Learning;
+using Ruoyu.Study.Student.Domain.Models;
+using Ruoyu.Study.Student.Domain.Repositories;
+namespace Ruoyu.Study.Student.Service;
+
+public sealed class ListeningCalendarService(IListeningCalendarRepository repository, DocthecaClient doctheca, TimeProvider clock)
+{
+    public async Task ReportAsync(Guid student, Guid id, ListeningPassReport report, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow().ToUniversalTime();
+        var pass = await repository.FindAsync(id, ct);
+        if (pass is null)
+        {
+            // Registration fixes the date on the server before any content is admitted.
+            if (report.ListenedMs != 0 || report.CoveredMs != 0 || report.Completed) throw new TextbookAudioException(400);
+            if (await repository.TrackingFromAsync(student, ct) is null) throw new TextbookAudioException(404);
+            var snapshot = await doctheca.GetListeningSnapshotAsync(report.DocumentId, report.ScopeNodeId, report.NodeId, report.AudioId, ct);
+            await repository.InsertAsync(new(id, student, report.VisitId, report.DocumentId, report.ScopeNodeId, report.NodeId, report.AudioId, report.DurationMs, 0, 0, false, now), snapshot, ct);
+            pass = await repository.FindAsync(id, ct) ?? throw new TextbookAudioException(503);
+        }
+        if (pass.LegacySessionId is not null || pass.StudentId != student || pass.VisitId != report.VisitId || pass.DocumentId != report.DocumentId || pass.ScopeNodeId != report.ScopeNodeId
+           || pass.NodeId != report.NodeId || pass.AudioId != report.AudioId || pass.DurationMs != report.DurationMs) throw new TextbookAudioException(409);
+        await repository.UpdateAsync(id, report.ListenedMs, report.CoveredMs, report.Completed, now, ct);
+    }
+    public async Task<ListeningCalendar> CalendarAsync(Guid student, DateOnly month, CancellationToken ct)
+    {
+        var today = LearningDay.Today(clock); var tracking = await repository.TrackingFromAsync(student, ct) ?? throw new TextbookAudioException(404);
+        var last = month.AddMonths(1).AddDays(-1); var totals = await repository.TotalsAsync(student, month, last, ct);
+        var days = new List<ListeningCalendar.Day>();
+        for (var date = month; date <= last; date = date.AddDays(1))
+        {
+            var ms = totals.GetValueOrDefault(date); var state = date < tracking ? "noData" : date > today ? "future" : ms > 600000 ? "checkedIn" : date == today ? "pending" : "missed";
+            days.Add(new(date, date < tracking || date > today ? null : ms, ms > 600000, state));
+        }
+        return new(student, today, tracking, month.ToString("yyyy-MM", CultureInfo.InvariantCulture), days);
+    }
+    public async Task<ListeningCalendar.Details> DetailsAsync(Guid student, DateOnly date, int page, int size, CancellationToken ct)
+    {
+        var today = LearningDay.Today(clock); var tracking = await repository.TrackingFromAsync(student, ct) ?? throw new TextbookAudioException(404);
+        if (date < tracking || date > today) return new(student, today, tracking, date, null, false, page, size, 0, []);
+        var (count, ms, items) = await repository.DetailsAsync(student, date, page, size, ct);
+        return new(student, today, tracking, date, ms, ms > 600000, page, size, count, items);
+    }
+}

@@ -1,0 +1,24 @@
+# Shared originals and historical upload records
+
+Emenda owns new worksheet uploads. Student stores exact original bytes for enrolled students and serves them only to the conversation or Emenda job that holds them. Attaching an original does not create or append a Student upload record, write a legacy fingerprint, or enqueue classification.
+
+## Shared original intake
+
+`SharedOriginals:EnabledStudents:<index>` lists exact student IDs allowed to attach new originals; the default is empty. Keep the Portal cohort in sync. Removing a student from the cohort stops new attachments, not reads of existing holds. See [ADR-0036](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0036-shared-student-originals.md).
+
+| Holder | Attach | Read and release |
+|---|---|---|
+| Conversation | `POST /api/students/{s}/conversations/{c}/originals`: raw JPEG, PNG or WebP, matching `Content-Type`, up to 4,500,000 bytes, a single frame, at most 8192 pixels per side and 16 million pixels. Returns `{success:true,data:{imageId,sha256,mimeType,byteLength}}`. | `GET` the same path plus `/{imageId}` for verified bytes. Soft-clearing the conversation retains its hold; there is no chat release endpoint. |
+| Emenda job | `POST /api/students/{s}/emenda-jobs/{job}/originals`: raw JPEG or PNG up to 15 MiB. The descriptor also includes `objectKey`. | `GET .../{imageId}` reads verified bytes. `DELETE .../{imageId}` releases only that job's hold, idempotently; it does not delete the object. |
+
+Conversation, job and image IDs are UUIDs. Both reads use `Cache-Control: private, no-store` and require a matching student, holder kind and owner ID. Portal authenticates with a server-only bearer key (`SharedOriginals:PortalKey`, minimum 32 characters) over internal TLS; Portal must authorize the user, student and conversation. Emenda always requires an ADR-0014 RS256 service token with `originals.hold`. Emenda verifies the job/student mapping. The generic OSS signing endpoint cannot sign shared originals.
+
+Student serializes attachment per student in PostgreSQL. A server-computed SHA-256 identifies identical bytes within that student, so retries and different holders reuse the same `imageId`. Student verifies stored bytes before publishing the hold and will not overwrite a missing or corrupt registered original. A failed request can leave a previously unregistered object without a hold; retry with the same bytes and owner. Back up both PostgreSQL and object storage. There is no automatic garbage collection, job-wide release or historical backfill. Rollback after enrollment requires a compatible reader and retention of existing objects, metadata and credentials.
+
+## Historical records
+
+`GET /api/uploads` without a student filter pages uploads across all existing student profiles, newest uploads first. The optional status filter applies to both the page and the total. An out-of-range page returns an empty list with the matching total.
+
+`GET /api/students/{s}/uploads` and `GET /api/students/{s}/uploads/{recordId}` retain the historical list/detail contract. `imageEntries` contains the existing case-sensitive `path` and `type`, not a shared `imageId`. Existing [record maintenance](./UploadRecordRevision.md), [rotation](./ImageRotation.md) and [historical Emenda integration](../../Integration/Mistake/README.md) are separate from shared originals.
+
+No cohort can create a record through `POST .../uploads`, `/by-paths` or `/returned`, append via `.../{recordId}/append`, or submit a held chat image via `.../{imageId}/submit`. There is no `from-upload` attachment or record-specific shared-original signing endpoint. Retired methods return 404 or 405 without changing storage, historical rows, fingerprints, or the analysis queue.

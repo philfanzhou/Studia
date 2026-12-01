@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Database\Ruoyu.Study.Student.Database.csproj" />
+    <ProjectReference Include="..\Domain\Ruoyu.Study.Student.Domain.csproj" />
+    <ProjectReference Include="..\Shared\Ruoyu.Study.Common\Ruoyu.Study.Common.csproj" />
+    <ProjectReference Include="..\Shared\Ruoyu.Study.LoginQuotes.Shared\Ruoyu.Study.LoginQuotes.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ruoyu.Study.Student.Domain.Tests" />
+    <InternalsVisibleTo Include="Ruoyu.Study.Student.Host" />
+  </ItemGroup>
+
+</Project>
