@@ -36,12 +36,9 @@ public sealed class DecodedImage : IDisposable
         && (bytes[12] != 0 || bytes[13] != 0) && (bytes[14] != 0 || bytes[15] != 0)
         && bytes[16] is 8 or 15 or 16 or 24 or 32;
 
-    public int Width => checked((int)_frames[0].Width);
-    public int Height => checked((int)_frames[0].Height);
-    public void ResizeMax(int maxPixel, bool enlarge = true)
+    public void ResizeMax(int maxPixel)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPixel);
-        if (!enlarge && Width <= maxPixel && Height <= maxPixel) return;
         foreach (var frame in _frames)
         {
             frame.FilterType = FilterType.Catrom;
@@ -67,35 +64,10 @@ public sealed class DecodedImage : IDisposable
         }
     }
 
-    public byte[] ToJpeg(int? quality = null) => FrameToJpeg(0, quality);
-
-    /// <summary>Crop a question in displayed orientation, in normalized 0–1000 coordinates.</summary>
-    public (byte[] Data, int Width, int Height) CropQuestion(int x1, int y1, int x2, int y2)
-    {
-        if (x1 < 0 || y1 < 0 || x2 > 1000 || y2 > 1000 || x1 >= x2 || y1 >= y2)
-            throw new ArgumentException("Invalid question region.");
-        using var image = _frames[0].Clone();
-        image.AutoOrient();
-        var left = (int)((long)x1 * image.Width / 1000);
-        var top = (int)((long)y1 * image.Height / 1000);
-        var right = (int)(((long)x2 * image.Width + 999) / 1000);
-        var bottom = (int)(((long)y2 * image.Height + 999) / 1000);
-        var width = right - left;
-        var height = bottom - top;
-        if (width <= 0 || height <= 0) throw new ArgumentException("Question region is empty.");
-        if (left != 0 || top != 0 || right != image.Width || bottom != image.Height)
-        {
-            image.Crop(new MagickGeometry(left, top, (uint)width, (uint)height));
-            image.ResetPage();
-        }
-        image.Quality = 85;
-        return (image.ToByteArray(MagickFormat.Jpeg), width, height);
-    }
-
-    internal byte[] FrameToJpeg(int frame, int? quality = null)
+    public byte[] ToJpeg(int? quality = null)
     {
         if (quality is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(quality));
-        using var image = _frames[frame].Clone();
+        using var image = _frames[0].Clone();
         image.Quality = quality.HasValue ? (uint)quality.Value : _jpegQuality;
         // The previous encoder discarded the alpha channel, without automatic orientation
         // or color-profile conversion. Preserve original pixel coordinates and profiles.
