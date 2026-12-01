@@ -68,6 +68,7 @@ docker run -d \
   -e TZ=Asia/Shanghai \
   -e CONSUL_HTTP_ADDR="${CONSUL_HTTP_ADDR}" \
   -e CONSUL_TOKEN="${CONSUL_TOKEN}" \
+  -e AdminStudentDirectory__EmendaApiKey="${STUDIA_ADMIN_DIRECTORY_EMENDA_API_KEY:-}" \
   -e Database__Name="${DB_NAME}" \
   ${LOGIN_QUOTE_AI_ARGS[@]+"${LOGIN_QUOTE_AI_ARGS[@]}"} \
   "$IMAGE_NAME"
