@@ -26,6 +26,8 @@ public sealed class AdminStudentDirectoryPostgresTests
         var key = Guid.NewGuid().ToString("N");
         config["AdminStudentDirectory:EmendaApiKey"] = "";
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync(path + "?q=明")).StatusCode);
+        config["AdminStudentDirectory:EmendaApiKey"] = key + " ";
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync(path + "?q=明")).StatusCode);
         config["AdminStudentDirectory:EmendaApiKey"] = key;
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(path + "?q=明")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/students?name=明")).StatusCode);

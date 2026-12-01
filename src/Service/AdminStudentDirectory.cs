@@ -19,7 +19,7 @@ internal static class AdminStudentDirectory
     {
         http.Response.Headers.CacheControl = "no-store";
         var secret = config["AdminStudentDirectory:EmendaApiKey"];
-        if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
+        if (string.IsNullOrWhiteSpace(secret) || secret.Length is < 32 or > 4096 || secret.Any(c => c < '!' || c > '~'))
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
         var header = http.Request.Headers["X-Studia-Admin-Api-Key"];
