@@ -49,13 +49,16 @@ jobs:
       - name: Build
         run: dotnet build src/Studia.sln --configuration Release --no-restore
 
+      - name: Build the optional roster benchmark participant
+        run: dotnet build tests/RosterGateway -c Release
+
       - name: Run all Student tests with disposable PostgreSQL
         env:
           STUDENT_SCAN_TEST_CONNECTION: Host=127.0.0.1;Port=${{ job.services.postgres.ports['5432'] }};Username=postgres;Password=studia-ci;Database=postgres
         run: python3 tests/run_student_tests.py Release
 
       - name: Check startup configuration
-        run: python3 -m unittest discover -s tests/deployment -p 'test-*.py'
+        run: python3 -m unittest discover -s tests/deployment -p 'test_*.py'
 
   container-build:
     name: Container image build

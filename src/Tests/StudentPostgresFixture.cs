@@ -27,6 +27,8 @@ using Ruoyu.Study.Student.Domain.Services;
 using Ruoyu.Study.Student.Service;
 using Xunit;
 
+using Microsoft.AspNetCore.Http;
+
 namespace Ruoyu.Study.Student.Domain.Tests;
 
 /// <summary>An owned, disposable Student PostgreSQL database with an exact-key object store and an optional HTTPS host.</summary>
@@ -132,7 +134,9 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
     internal async Task<T> ScalarAsync<T>(string sql)
     { await using var connection = new NpgsqlConnection(Connection); await connection.OpenAsync(); await using var command = new NpgsqlCommand(sql, connection); return (T)(await command.ExecuteScalarAsync() ?? throw new InvalidOperationException("Scalar was null.")); }
 
-    internal async Task StartAsync()
+    internal string TrustedCaPem => _ca.ExportCertificatePem();
+
+    internal async Task StartAsync(Action<HttpContext>? observe = null)
     {
         Client?.Dispose(); if (App is not null) await App.DisposeAsync();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production", ContentRootPath = Root });
@@ -159,7 +163,13 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
         builder.Services.AddScoped<ImageUploadDomainService>(); builder.Services.AddScoped<StudentProfileDomainService>();
         builder.Services.AddScoped<StudentUserMappingDomainService>(); builder.Services.AddScoped<StudentOpenSubjectDomainService>();
         builder.Services.AddSingleton(Oss.Object); builder.Services.AddSingleton<IUploadAnalysisQueue, UploadAnalysisQueue>();
-        App = builder.Build(); App.UseAuthentication(); App.UseAuthorization();
+        App = builder.Build();
+        if (observe is not null)
+        {
+            App.UseRouting();
+            App.Use(async (context, next) => { observe(context); await next(); });
+        }
+        App.UseAuthentication(); App.UseAuthorization();
         App.MapStudentHttpEndpoints(); App.MapImageUploadHttpEndpoints(); App.MapSharedOriginalEndpoints(); App.MapOssHttpEndpoints(); await App.StartAsync();
         var handler = CreateTrustedHandler();
         Client = new HttpClient(handler) { BaseAddress = new Uri(App.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()), Timeout = TimeSpan.FromSeconds(40) };
