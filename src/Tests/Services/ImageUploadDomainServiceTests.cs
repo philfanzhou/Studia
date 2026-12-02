@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
-using System.Threading;
 using System.Threading.Tasks;
 using Moq;
 using Ruoyu.Study.Common.Oss;
@@ -226,15 +225,6 @@ public class ImageUploadDomainServiceTests : TestBase
         Assert.True(result); // Idempotent - record doesn't exist, treat as success
     }
 
-    private sealed class PartialReadStream(byte[] bytes) : MemoryStream(bytes)
-    {
-        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) =>
-            base.ReadAsync(buffer, offset, Math.Min(count, 1), ct);
-
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) =>
-            base.ReadAsync(buffer[..Math.Min(buffer.Length, 1)], ct);
-    }
-
     [Fact]
     public async Task RemoveImageFromRecordAsync_WhenLastImage_ShouldDeleteRecord()
     {
@@ -422,10 +412,6 @@ public class ImageUploadDomainServiceTests : TestBase
 
         Assert.False(result);
     }
-
-    // ============================================================
-    // Plan C: client_hashes passthrough tests (UT-46 ~ UT-49)
-    // ============================================================
 
     // ============================================================
     // Lazy Validation & Reconciliation Tests (REQ-LAZY-01 ~ REQ-RECON-03)
