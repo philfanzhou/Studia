@@ -44,6 +44,6 @@
 - 构造函数注入依赖的顺序应保持与 DI 容器注册顺序一致。
 - 异步方法必须返回 `Task` / `Task<T>`，以 `Async` 后缀结尾。
 - 禁止在领域服务中暴露 `DbContext` 或直接执行 SQL；所有数据访问必须通过仓储接口。
-- 科目范围校验当前硬编码为 `item.Subject < 1 || item.Subject > 9`，值与 `SubjectConstants.MinValue` / `SubjectConstants.MaxValue` 一致；建议后续重构为引用常量。
+- 科目校验通过 `SubjectConstants.IsValid` 查询可用科目列表 `SubjectConstants.Available`。
 - 日期格式统一使用 `SubjectConstants.DateFormat`（`yyyy-MM-dd`）。
 - 事务由 gRPC 服务层调用 `IUnitOfWork.SaveChangesAsync` 提交，领域服务不自行提交。

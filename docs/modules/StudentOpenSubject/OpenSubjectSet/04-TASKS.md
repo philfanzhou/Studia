@@ -34,7 +34,7 @@
     "action": "评审 StudentManagementGrpcServiceImpl.cs 中 SetStudentOpenSubjects 方法：确认 student_id 格式校验、空列表清空分支、科目范围校验(1-9)、日期格式校验、日期逻辑校验(endDate >= startDate)、SaveChangesAsync 调用与 SPEC 一致。",
     "files": ["src/Service/StudentManagementGrpcServiceImpl.cs"],
     "acceptance": "编译通过；代码走查与 SPEC AC-FR-03~08 一致。",
-    "notes": "科目范围当前硬编码为 1-9，值与 SubjectConstants.MinValue/MaxValue 一致。"
+    "notes": "科目校验与可用科目列表共用 SubjectConstants.Available。"
   },
   {
     "id": "TEST-01",

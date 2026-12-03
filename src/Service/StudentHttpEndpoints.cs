@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Ruoyu.Study.Common.Constants;
 using Ruoyu.Study.Student.Domain.Models;
 using Ruoyu.Study.Student.Domain.Repositories;
 using Ruoyu.Study.Student.Domain.Services;
@@ -12,11 +13,6 @@ using Ruoyu.Study.Student.Service.Dtos;
 
 namespace Ruoyu.Study.Student.Service;
 
-/// <summary>
-/// Student CRUD + User Account + Open Subjects HTTP 端点（13 个，由 gRPC 13 RPC 1:1 迁移）。
-/// 业务逻辑委托给 StudentProfileDomainService / StudentUserMappingDomainService / StudentOpenSubjectDomainService，
-/// 与 StudentLearningServiceImpl 完全一致，仅做协议适配（proto → JSON）。
-/// </summary>
 public static partial class StudentHttpEndpoints
 {
     public static IEndpointRouteBuilder MapStudentHttpEndpoints(this IEndpointRouteBuilder app)
@@ -45,9 +41,6 @@ public static partial class StudentHttpEndpoints
         return app;
     }
 
-    // ===== Student CRUD =====
-
-    // 1. POST /api/students — 创建学生
     private static async Task<IResult> CreateStudent(
         [FromBody] CreateStudentRequest request,
         StudentProfileDomainService profileService)
@@ -76,7 +69,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok(StudentDtoMapper.ToStudentDto(model));
     }
 
-    // 2. GET /api/students/{id} — 查询学生详情
     private static async Task<IResult> GetStudent(
         Guid id,
         StudentProfileDomainService profileService)
@@ -88,7 +80,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok(StudentDtoMapper.ToStudentDto(model));
     }
 
-    // 3. PUT /api/students/{id} — 更新学生
     private static async Task<IResult> UpdateStudent(
         Guid id,
         [FromBody] UpdateStudentRequest request,
@@ -121,7 +112,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok();
     }
 
-    // 4. DELETE /api/students/{id} — 删除学生
     private static async Task<IResult> DeleteStudent(
         Guid id,
         StudentProfileDomainService profileService)
@@ -133,7 +123,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok();
     }
 
-    // 5. GET /api/students — 列表查询
     private static async Task<IResult> ListStudents(
         [FromQuery] string? name,
         [FromQuery] int? grade,
@@ -163,9 +152,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok(response);
     }
 
-    // ===== User Account Management =====
-
-    // 6. GET /api/students/{id}/accounts — 查询学生的 Identity 账号列表
     private static async Task<IResult> GetIdentityAccountsByStudentId(
         Guid id,
         StudentUserMappingDomainService mappingService)
@@ -174,7 +160,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok(new AccountListResponse { AccountIds = accountIds });
     }
 
-    // 7. POST /api/students/{id}/accounts/{accountId} — 关联 Identity 账号到学生
     private static async Task<IResult> LinkIdentityAccountToStudent(
         Guid id,
         string accountId,
@@ -190,7 +175,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok();
     }
 
-    // 8. DELETE /api/students/{id}/accounts/{accountId} — 解除 Identity 账号关联
     private static async Task<IResult> UnlinkIdentityAccountFromStudent(
         Guid id,
         string accountId,
@@ -206,7 +190,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok();
     }
 
-    // 9. GET /api/accounts/{accountId}/students — 根据 Identity 账号查询学生列表
     private static async Task<IResult> GetStudentsByIdentityAccountId(
         string accountId,
         StudentUserMappingDomainService mappingService)
@@ -223,7 +206,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok(response);
     }
 
-    // 10. PUT /api/students/{id}/default-account/{accountId} — 设置默认学生
     private static async Task<IResult> SetDefaultStudent(
         Guid id,
         string accountId,
@@ -239,9 +221,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok();
     }
 
-    // ===== Open Subjects Management =====
-
-    // 11. GET /api/students/{id}/subjects — 查询学生开放学科
     private static async Task<IResult> GetStudentOpenSubjects(
         Guid id,
         [FromQuery] bool activeOnly,
@@ -266,7 +245,6 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok(response);
     }
 
-    // 12. PUT /api/students/{id}/subjects — 设置学生开放学科
     private static async Task<IResult> SetStudentOpenSubjects(
         Guid id,
         [FromBody] SetOpenSubjectsRequest request,
@@ -283,7 +261,7 @@ public static partial class StudentHttpEndpoints
         var parsedSubjects = new List<(int subject, DateOnly startDate, DateOnly? endDate)>();
         foreach (var item in request.Subjects)
         {
-            if (item.Subject < 1 || item.Subject > 9)
+            if (!SubjectConstants.IsValid(item.Subject))
                 return StudentHttpResponse.BadRequest($"Invalid subject value: {item.Subject}");
 
             if (!DateOnly.TryParse(item.OpenStartDate, out var startDate))
@@ -309,23 +287,16 @@ public static partial class StudentHttpEndpoints
         return StudentHttpResponse.Ok();
     }
 
-    // 13. GET /api/subjects/available — 查询可用学科列表
     private static IResult GetAvailableSubjects()
     {
         var subjects = new AvailableSubjectsResponse
         {
-            Subjects =
+            Subjects = SubjectConstants.Available.Select(subject => new SubjectOptionDto
             {
-                new SubjectOptionDto { Value = 1, Name = "CHINESE", DisplayName = "语文" },
-                new SubjectOptionDto { Value = 2, Name = "MATHEMATICS", DisplayName = "数学" },
-                new SubjectOptionDto { Value = 3, Name = "ENGLISH", DisplayName = "英语" },
-                new SubjectOptionDto { Value = 4, Name = "PHYSICS", DisplayName = "物理" },
-                new SubjectOptionDto { Value = 5, Name = "CHEMISTRY", DisplayName = "化学" },
-                new SubjectOptionDto { Value = 6, Name = "BIOLOGY", DisplayName = "生物" },
-                new SubjectOptionDto { Value = 7, Name = "HISTORY", DisplayName = "历史" },
-                new SubjectOptionDto { Value = 8, Name = "GEOGRAPHY", DisplayName = "地理" },
-                new SubjectOptionDto { Value = 9, Name = "POLITICS", DisplayName = "政治" }
-            }
+                Value = subject.Value,
+                Name = subject.Name,
+                DisplayName = subject.DisplayName
+            }).ToList()
         };
 
         return StudentHttpResponse.Ok(subjects);
