@@ -8,7 +8,7 @@ Emenda owns new worksheet uploads. Student stores exact original bytes for enrol
 
 | Holder | Attach | Read and release |
 |---|---|---|
-| Conversation | `POST /api/students/{s}/conversations/{c}/originals`: raw JPEG, PNG or WebP, matching `Content-Type`, up to 4,500,000 bytes, a single frame, at most 8192 pixels per side and 16 million pixels. Returns `{success:true,data:{imageId,sha256,mimeType,byteLength}}`. | `GET` the same path plus `/{imageId}` for verified bytes. Soft-clearing the conversation retains its hold; there is no chat release endpoint. |
+| Conversation | `POST /api/students/{s}/conversations/{c}/originals`: raw JPEG, PNG or WebP, matching `Content-Type`, up to 10 MiB, a single frame, at most 8192 pixels per side and 16 million pixels. Returns `{success:true,data:{imageId,sha256,mimeType,byteLength}}`. | `GET` the same path plus `/{imageId}` for verified bytes. Soft-clearing the conversation retains its hold; there is no chat release endpoint. |
 | Emenda job | `POST /api/students/{s}/emenda-jobs/{job}/originals`: raw JPEG or PNG up to 15 MiB. The descriptor also includes `objectKey`. | `GET .../{imageId}` reads verified bytes. `DELETE .../{imageId}` releases only that job's hold, idempotently; it does not delete the object. |
 
 Conversation, job and image IDs are UUIDs. Both reads use `Cache-Control: private, no-store` and require a matching student, holder kind and owner ID. Portal authenticates with a server-only bearer key (`SharedOriginals:PortalKey`, minimum 32 characters) over internal TLS; Portal must authorize the user, student and conversation. Emenda always requires an ADR-0014 RS256 service token with `originals.hold`. Emenda verifies the job/student mapping. The generic OSS signing endpoint cannot sign shared originals.
