@@ -43,7 +43,7 @@ internal static class SharedOriginalEndpoints
         var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, IConfiguration config, CancellationToken ct) =>
         {
             if (owner == Guid.Empty || !Enabled(config, studentId)) return StudentHttpResponse.NotFound("Original intake unavailable.");
-            var limit = kind == "chat" ? 4_500_000 : SharedOriginalStore.MaxBytes;
+            var limit = kind == "chat" ? GuardedImageDecoder.MaxQuestionBytes : SharedOriginalStore.MaxBytes;
             if (http.Request.ContentLength > limit) return Results.StatusCode(413);
             try
             {

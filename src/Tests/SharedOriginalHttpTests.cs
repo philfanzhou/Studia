@@ -20,6 +20,27 @@ public sealed class SharedOriginalHttpTests
     }
 
     [Fact]
+    public async Task ChatPreservesOriginalAboveOldLimitAndRejectsOversize()
+    {
+        await using var fixture = await StudentPostgresFixture.CreateAsync();
+        await fixture.SeedAsync();
+        await fixture.StartAsync();
+        var client = fixture.Client!;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", fixture.Name);
+        var path = $"/api/students/student-a/conversations/{Guid.NewGuid()}/originals";
+        var bytes = new byte[10 * 1024 * 1024];
+        Png.CopyTo(bytes, 0);
+        using var body = new ByteArrayContent(bytes);
+        body.Headers.ContentType = new("image/png");
+        var response = await client.PostAsync(path, body);
+        var data = (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
+        Assert.Equal(bytes, await client.GetByteArrayAsync($"{path}/{data.GetProperty("imageId").GetGuid()}"));
+        using var oversized = new ByteArrayContent(new byte[bytes.Length + 1]);
+        oversized.Headers.ContentType = new("image/png");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await client.PostAsync(path, oversized)).StatusCode);
+    }
+
+    [Fact]
     public async Task RetiredWritesLeaveHistoricalRecordAndAttachedOriginalUnchanged()
     {
         await using var f = await StudentPostgresFixture.CreateAsync();
