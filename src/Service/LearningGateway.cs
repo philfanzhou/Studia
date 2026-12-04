@@ -19,6 +19,13 @@ public static class LearningGateway
         students.MapPost("/plans", ForwardAsync);
         students.MapGet("/today", ForwardAsync);
         students.MapPost("/questions/next", ForwardAsync);
+        var screening = students.MapGroup("/screening");
+        screening.MapGet("", ForwardAsync);
+        screening.MapPost("", ForwardAsync);
+        screening.MapPost("/{taskId:guid}/next", ForwardAsync);
+        screening.MapPost("/{taskId:guid}/answers", ForwardAsync);
+        screening.MapPost("/reviews/next", ForwardAsync);
+        screening.MapGet("/candidates", ForwardAsync);
         var practice = students.MapGroup("/unit-practice");
         practice.MapGet("", ForwardAsync);
         practice.MapPost("", ForwardAsync);
