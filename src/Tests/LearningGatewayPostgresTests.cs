@@ -82,6 +82,20 @@ public sealed class LearningGatewayPostgresTests
         (await client.PostAsJsonAsync($"{notebook}/membership", membership)).EnsureSuccessStatusCode();
         Assert.Equal("/learning/v1/api/vocabulary/" + notebook + "/membership", remote.Requests.Last().Path);
         Assert.Equal(JsonSerializer.Serialize(membership), remote.Requests.Last().Body);
+        var screening = $"students/{fresh}/screening";
+        var screenId = Guid.NewGuid();
+        foreach (var path in new[] { screening, $"{screening}/candidates?page=2" })
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(path)).StatusCode);
+            Assert.Equal("/learning/v1/api/vocabulary/" + path, remote.Requests.Last().Path);
+        }
+        foreach (var path in new[] { screening, $"{screening}/reviews/next", $"{screening}/{screenId}/next", $"{screening}/{screenId}/answers" })
+        {
+            var input = new { taskId = screenId };
+            (await client.PostAsJsonAsync(path, input)).EnsureSuccessStatusCode();
+            Assert.Equal("/learning/v1/api/vocabulary/" + path, remote.Requests.Last().Path);
+            Assert.Equal(JsonSerializer.Serialize(input), remote.Requests.Last().Body);
+        }
         var practice = $"students/{fresh}/unit-practice";
         var session = Guid.NewGuid();
         var practiceBody = new { sessionId = session, bookId = "b", unitId = "u1" };

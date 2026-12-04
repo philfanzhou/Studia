@@ -9,3 +9,7 @@ The gateway also forwards the four learner-scoped [unit practice operations](htt
 ## Class roster summary
 
 The Teacher Portal can send `POST /api/vocabulary/roster/summary` with `{"studentIds":[...]}` after resolving the teacher's managed learners. Supply 1–100 distinct, non-empty UUIDs. Student checks the destination and every profile/route in one transaction, holds the profile locks while forwarding and sends one read to the bound Lexarbor learning store. A missing or unprovisioned route makes the batch unavailable (503). The individual route retains first-use provisioning. See the [Teacher roster](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/src/teacher_portal/docs/modules/DailyRoster.md) for retry and partial-result behavior.
+
+## Book screening
+
+The learner gateway forwards GET and POST on `students/{id}/screening`, GET on `screening/candidates` and POST on `screening/reviews/next`, `screening/{taskId}/next` and `screening/{taskId}/answers`. These routes use the same profile provisioning, caller credential and store binding as daily study. Lexarbor owns the current book selection and durable progress for paused books.
