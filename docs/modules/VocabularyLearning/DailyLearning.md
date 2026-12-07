@@ -28,11 +28,13 @@ Each group has a limit N. New words come only from the explicit scope. Independe
 
 | 方法与路径 | 用途 |
 |---|---|
-| `GET /api/vocabulary/students/{studentId}/today?localDate=&tzOffsetMinutes=` | 当日快照：真实新词目标/已学/`newWords.exhausted`、`learning` 两组中的学习进度与补位进度（当日范围内已无可学新词）、范围内复习要求/已完成、全部到期复习数、是否已打卡、是否可再学一组，以及快照所属计划的 `teacherAdjustedAt`（见下） |
+| `GET /api/vocabulary/students/{studentId}/today?localDate=&tzOffsetMinutes=` | 当日快照：真实新词目标/已学/`newWords.exhausted`、`learning` 两组中的学习进度与补位进度（当日范围内已无可学新词）、范围内复习要求/已完成、全部到期复习数、`dailyWords`（当日词数 `counted` 与目标 `target`）、是否已打卡、是否可再学一组，以及快照所属计划的 `teacherAdjustedAt`（见下） |
 | `POST /api/vocabulary/students/{studentId}/questions/next` | `{mode: new\|review\|extra\|extra-review, extraBatchId?: GUID}` + `localDate`/`tzOffsetMinutes`（query）：下一题或 `done`（含 reason） |
 | `POST /api/vocabulary/questions/{questionId}/answer` | `{studentId, letters \| optionId \| unknown: true, elapsedMs, localDate, tzOffsetMinutes}`：判分并返回正确选项 ID 或完整单词与结果 |
 
 成功响应沿用 `{success:true, data:…}` 信封；失败响应为 `{success:false, code, message}`。
+
+The day is checked in once its daily word count reaches the words assigned to it. The count includes finished words of both groups, extra-batch words and unit practice words answered correctly, once per word ([ADR-0040](https://gitee.com/philfanzhou/Ruoyu.Study/blob/master/docs/adr/0040-daily-word-count-check-in.md)). Lexarbor computes the count and the check-in. Student forwards `dailyWords` and the unit practice answers unchanged, so it needs no new build. See [Lexarbor's daily word count](https://github.com/philfanzhou/Lexarbor/blob/main/docs/api/LearnerProgress.md#daily-word-count-and-check-in).
 
 **today 的 `teacherAdjustedAt`**（IKLY0N）：`data.teacherAdjustedAt` 是 `planId` 对应计划最近一次教师修改
 （`vocab_plan_change` 中 actor=teacher 且 action=update）的时间，ISO-8601 UTC；从未被教师修改时为 `null`。

@@ -177,6 +177,8 @@ Single-unit practice requires a Lexarbor build containing [the unit practice end
 
 For the unit practice book picker, deploy Lexarbor with `GET /api/vocabulary-books/unit-practice` first, then Student and the User Portal.
 
+Counting unit practice and extra review words toward the daily check-in requires a Lexarbor build with learner storage version 10 ([daily word count storage](https://github.com/philfanzhou/Lexarbor/blob/main/docs/development/Deployment.md#daily-word-count-storage)). Student forwards the new `dailyWords` field unchanged and needs no deployment. Upgrade Lexarbor before the User Portal; the portal falls back to the group counts when the field is absent.
+
 | Student setting | Purpose |
 |---|---|
 | `Lexarbor:BaseUrl` | Internal HTTPS Lexarbor origin. An explicitly configured trusted HTTP test origin requires `Lexarbor:AllowInsecureHttp=true`. |
