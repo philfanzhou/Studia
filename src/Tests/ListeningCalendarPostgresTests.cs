@@ -85,10 +85,14 @@ public sealed partial class TextbookListeningPostgresTests
         }
         var details = await ReadCalendarAsync(f, "listening-days/2026-10-25?page=2&pageSize=5");
         Assert.Equal(600000, details.GetProperty("listenedMs").GetInt64()); Assert.False(details.GetProperty("completed").GetBoolean());
+        Assert.Equal(600000, details.GetProperty("goalMs").GetInt64());
         Assert.Equal(24, details.GetProperty("totalCount").GetInt64()); Assert.Equal(5, details.GetProperty("items").GetArrayLength());
         var extra = Guid.NewGuid(); using var registration = await PutPassAsync(f, extra, PassReport()); f.Clock.Advance(TimeSpan.FromSeconds(10)); using var progress = await PutPassAsync(f, extra, PassReport(20000));
         var calendar = await ReadCalendarAsync(f); var day = calendar.GetProperty("days").EnumerateArray().Single(d => d.GetProperty("date").GetString() == "2026-10-25");
         Assert.True(day.GetProperty("completed").GetBoolean()); Assert.Equal(620000, day.GetProperty("listenedMs").GetInt64());
+        Assert.Equal(600000, calendar.GetProperty("goalMs").GetInt64());
+        var before = await ReadCalendarAsync(f, "listening-days/2026-10-24?page=1&pageSize=50");
+        Assert.Equal(600000, before.GetProperty("goalMs").GetInt64()); Assert.Equal(JsonValueKind.Null, before.GetProperty("listenedMs").ValueKind);
         var old = calendar.GetProperty("days")[0]; Assert.Equal("noData", old.GetProperty("state").GetString()); Assert.Equal(JsonValueKind.Null, old.GetProperty("listenedMs").ValueKind);
         await f.ExecuteAsync($"DELETE FROM student_profile WHERE id='{f.StudentId}'"); Assert.Equal("0", await f.ScalarAsync("SELECT count(*) FROM textbook_listening_pass"));
     }

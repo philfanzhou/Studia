@@ -9,12 +9,12 @@ Portal callers authenticate and authorize the student; Student is restricted to 
 | Route | Contract |
 |---|---|
 | `PUT listening-passes/{id}?studentId=` | Canonical nonempty GUIDs. Exactly `visitId,documentId,scopeNodeId,nodeId,audioId,listenedMs,coveredMs,durationMs,completed`. All required. First request must be zero progress, false completed; success 204. |
-| `GET listening-calendar?studentId=&month=yyyy-MM` | Optional month defaults to server Beijing month. Returns studentId, today, trackingFrom, month and all days in that month. |
-| `GET listening-days/{yyyy-MM-dd}?studentId=&page=1&pageSize=50` | Page >=1, pageSize 1..100; returns studentId,today,trackingFrom,date,listenedMs,completed,page,pageSize,totalCount,items. |
+| `GET listening-calendar?studentId=&month=yyyy-MM` | Optional month defaults to server Beijing month. Returns studentId, today, trackingFrom, month, goalMs and all days in that month. |
+| `GET listening-days/{yyyy-MM-dd}?studentId=&page=1&pageSize=50` | Page >=1, pageSize 1..100; returns studentId,today,trackingFrom,date,goalMs,listenedMs,completed,page,pageSize,totalCount,items. |
 
 Progress values are integer milliseconds. Duration is 1..86,400,000, played content is 0..duration, unique covered content is 0..played content. A pass ID permanently identifies one student, visit, document, selected scope, recording node, audio and duration; mismatch is 409. Invalid inputs are 400, missing student/content is 404 and dependency failure is 503. Errors retain safe TEXTBOOK_AUDIO / TEXTBOOK_LISTENING codes. Cancellation propagates.
 
-Calendar days contain date, nullable listenedMs, completed and state (`noData`, `future`, `pending`, `missed`, `checkedIn`). Before trackingFrom and after today, duration is null. On tracked dates, no effective records means zero. Check-in is strictly listenedMs > 600000, calculated by Student. Details contain effective native passes and legacy compatibility sessions, never merged: id,startedAt,documentTitle,scopePath,nodePath,fileName,listenedMs. Ordering is start descending then ID; totals cover both sources, independently of the selected page. All UTC start instants display as Beijing time in both portals. Native reports cannot update a compatibility row (409).
+Calendar days contain date, nullable listenedMs, completed and state (`noData`, `future`, `pending`, `missed`, `checkedIn`). Before trackingFrom and after today, duration is null. On tracked dates, no effective records means zero. Check-in is strictly listenedMs > goalMs, calculated by Student. `goalMs` is the daily check-in goal in integer milliseconds, currently 600000 (`ListeningCalendar.CheckInGoalMs`, the only copy of the value). Both responses return it so the portals draw progress and goal copy from it instead of keeping their own copy. It is a code constant, not configuration: changing it is an ADR-0025 decision, and because each request recalculates history from stored totals, a new value also changes the result of earlier days. Details contain effective native passes and legacy compatibility sessions, never merged: id,startedAt,documentTitle,scopePath,nodePath,fileName,listenedMs. Ordering is start descending then ID; totals cover both sources, independently of the selected page. All UTC start instants display as Beijing time in both portals. Native reports cannot update a compatibility row (409).
 
 ## Storage and migration
 
@@ -28,7 +28,7 @@ Reports send zero registration when playback starts, cumulative progress at firs
 
 ## Verification
 
-- `Tests/ListeningCalendarPostgresTests.cs` extends the actual Student HTTP/PostgreSQL fixture: native thresholds/coverage, server bounds, repeats, monotonic replay, exact ten minutes, pagination, ineffective legacy exclusion, history, midnight and student cascade.
+- `Tests/ListeningCalendarPostgresTests.cs` extends the actual Student HTTP/PostgreSQL fixture: native thresholds/coverage, server bounds, repeats, monotonic replay, exact ten minutes, goalMs on calendar and details (including untracked dates), pagination, ineffective legacy exclusion, history, midnight and student cascade.
 - `Tests/LegacyListeningCalendarPostgresTests.cs` covers legacy HTTP reports, visit effectiveness, concurrent retries, loops, unknown duration, source isolation, mixed totals, exact ten minutes, upgrade backfill, repeated startup, pre-activation exclusion, atomic failures, midnight and guarded downgrade.
 - `tests/frontend/textbook-audio.test.cjs`: production playback/reporting, per-loop separation, seek coverage and final ended interval.
 - Both Portal boundary suites cover login, student linkage/teacher scope, canonical forwarding, strict report fields and response whitelists.

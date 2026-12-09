@@ -6,6 +6,7 @@ namespace Ruoyu.Study.Student.Service;
 
 public sealed class ListeningCalendarService(IListeningCalendarRepository repository, DocthecaClient doctheca, TimeProvider clock)
 {
+    private const long Goal = ListeningCalendar.CheckInGoalMs;
     public async Task ReportAsync(Guid student, Guid id, ListeningPassReport report, CancellationToken ct)
     {
         var now = clock.GetUtcNow().ToUniversalTime();
@@ -30,16 +31,16 @@ public sealed class ListeningCalendarService(IListeningCalendarRepository reposi
         var days = new List<ListeningCalendar.Day>();
         for (var date = month; date <= last; date = date.AddDays(1))
         {
-            var ms = totals.GetValueOrDefault(date); var state = date < tracking ? "noData" : date > today ? "future" : ms > 600000 ? "checkedIn" : date == today ? "pending" : "missed";
-            days.Add(new(date, date < tracking || date > today ? null : ms, ms > 600000, state));
+            var ms = totals.GetValueOrDefault(date); var state = date < tracking ? "noData" : date > today ? "future" : ms > Goal ? "checkedIn" : date == today ? "pending" : "missed";
+            days.Add(new(date, date < tracking || date > today ? null : ms, ms > Goal, state));
         }
-        return new(student, today, tracking, month.ToString("yyyy-MM", CultureInfo.InvariantCulture), days);
+        return new(student, today, tracking, month.ToString("yyyy-MM", CultureInfo.InvariantCulture), Goal, days);
     }
     public async Task<ListeningCalendar.Details> DetailsAsync(Guid student, DateOnly date, int page, int size, CancellationToken ct)
     {
         var today = LearningDay.Today(clock); var tracking = await repository.TrackingFromAsync(student, ct) ?? throw new TextbookAudioException(404);
-        if (date < tracking || date > today) return new(student, today, tracking, date, null, false, page, size, 0, []);
+        if (date < tracking || date > today) return new(student, today, tracking, date, Goal, null, false, page, size, 0, []);
         var (count, ms, items) = await repository.DetailsAsync(student, date, page, size, ct);
-        return new(student, today, tracking, date, ms, ms > 600000, page, size, count, items);
+        return new(student, today, tracking, date, Goal, ms, ms > Goal, page, size, count, items);
     }
 }
