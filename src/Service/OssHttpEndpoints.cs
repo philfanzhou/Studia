@@ -46,8 +46,7 @@ public static partial class OssHttpEndpoints
         IOssService ossService, ILoggerFactory loggerFactory, bool assignment)
     {
         var logger = loggerFactory.CreateLogger("OssHttpEndpoints");
-        if (!Guid.TryParse(request.StudentId, out var studentId) || studentId == Guid.Empty
-            || !Guid.TryParse(request.HomeworkId, out var homeworkId) || homeworkId == Guid.Empty)
+        if (!TryHomeworkIds(request.StudentId, request.HomeworkId, out var studentId, out var homeworkId))
             return StudentHttpResponse.BadRequest("studentId and homeworkId must be valid IDs");
 
         var partIds = (request.PartIds ?? new List<string>())
@@ -96,8 +95,7 @@ public static partial class OssHttpEndpoints
         [FromBody] HomeworkImagesRequest request,
         IOssService ossService)
     {
-        if (!Guid.TryParse(request.StudentId, out var studentId) || studentId == Guid.Empty
-            || !Guid.TryParse(request.HomeworkId, out var homeworkId) || homeworkId == Guid.Empty)
+        if (!TryHomeworkIds(request.StudentId, request.HomeworkId, out var studentId, out var homeworkId))
             return StudentHttpResponse.BadRequest("studentId and homeworkId must be valid IDs");
 
         var expectedPrefix = $"uploads/homework/{homeworkId:D}/{studentId:D}/";
@@ -112,8 +110,7 @@ public static partial class OssHttpEndpoints
     private static async Task<IResult> DeleteAssignmentImages(
         HomeworkImagesRequest request, IOssService ossService)
     {
-        if (!Guid.TryParse(request.StudentId, out var studentId) || studentId == Guid.Empty
-            || !Guid.TryParse(request.HomeworkId, out var homeworkId) || homeworkId == Guid.Empty)
+        if (!TryHomeworkIds(request.StudentId, request.HomeworkId, out var studentId, out var homeworkId))
             return StudentHttpResponse.BadRequest("Invalid homework or student ID");
         var prefix = $"uploads/homework_assignments/{homeworkId:D}/{studentId:D}/";
         var paths = request.ImagePaths?.Distinct(StringComparer.Ordinal).ToList();
@@ -138,6 +135,15 @@ public static partial class OssHttpEndpoints
                 return StudentHttpResponse.Internal("Assignment staging cleanup failed");
         }
         return StudentHttpResponse.Ok();
+    }
+
+    /// <summary>Parses the student and homework identifiers of an OSS request, rejecting missing or empty GUIDs.</summary>
+    private static bool TryHomeworkIds(string studentId, string homeworkId, out Guid parsedStudentId, out Guid parsedHomeworkId)
+    {
+        parsedStudentId = Guid.Empty;
+        parsedHomeworkId = Guid.Empty;
+        return Guid.TryParse(studentId, out parsedStudentId) && parsedStudentId != Guid.Empty
+            && Guid.TryParse(homeworkId, out parsedHomeworkId) && parsedHomeworkId != Guid.Empty;
     }
 
     private static async Task<IResult> GetHomeworkImageContent(
