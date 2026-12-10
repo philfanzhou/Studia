@@ -53,6 +53,7 @@ public sealed class MigrationDiscoveryPostgresTests
         "20261119000000_AddLearningHandoff",
         "20261130000000_AddSharedOriginal",
         "20261130100000_RetireMistakeSourceIntegration",
+        "20261210000000_AddExamArchive",
     };
 
     [Fact]

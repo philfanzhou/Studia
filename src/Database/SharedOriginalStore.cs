@@ -28,11 +28,11 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
         return buffer.ToArray();
     }
 
-    private Task LockStudentAsync(string student, CancellationToken ct) => SourceObjectLocks.AcquireAsync(db, ["shared-original/student/" + student], ct);
+    internal Task LockStudentAsync(string student, CancellationToken ct) => SourceObjectLocks.AcquireAsync(db, ["shared-original/student/" + student], ct);
 
     // Callers own the transaction and student lock. An interrupted put may leave a verified reusable object,
     // but never a ready database row pointing at an unverified object. A transport error is not a missing key.
-    private async Task<OriginalDescriptor> RegisterLockedAsync(string student, byte[] bytes, CancellationToken ct)
+    internal async Task<OriginalDescriptor> RegisterLockedAsync(string student, byte[] bytes, CancellationToken ct)
     {
         var mime = DetectMime(bytes) ?? throw new ArgumentException("Unsupported image format.");
         if (bytes.Length > MaxBytes) throw new ArgumentException("Image exceeds the byte limit.");

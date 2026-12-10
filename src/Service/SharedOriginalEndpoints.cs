@@ -17,7 +17,7 @@ internal static class SharedOriginalEndpoints
     internal static bool Enabled(IConfiguration config, string student) => student.Length is > 0 and <= 36 &&
         config.GetSection("SharedOriginals:EnabledStudents").GetChildren().Any(item => item.Value == student);
 
-    private static ValueTask<object?> PortalOnly(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
+    internal static ValueTask<object?> PortalOnly(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
     {
         var http = invocation.HttpContext;
         var key = http.RequestServices.GetRequiredService<IConfiguration>()["SharedOriginals:PortalKey"];

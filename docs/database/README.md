@@ -8,6 +8,8 @@
 
 | 表名 | 说明 | 详细文档 |
 |------|------|----------|
+| student_exam | Learner-owned exam, optional score, analysis binding and latest observed result | [Exam archive schema](../../src/Database/ExamArchiveSchema.cs) |
+| student_exam_page | Ordered references to shared originals, owned by the exam | [Exam archive lifecycle](../modules/ExamArchive.md) |
 | student_profile | 学生档案 | [tables/student_profile.md](./tables/student_profile.md) |
 | student_user_mapping | 学生与 Identity 账户映射 | [tables/student_user_mapping.md](./tables/student_user_mapping.md) |
 | student_open_subjects | 学生开放学科 | [tables/student_open_subjects.md](./tables/student_open_subjects.md) |
