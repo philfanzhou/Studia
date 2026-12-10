@@ -161,7 +161,6 @@ app.MapStudentHttpEndpoints();
 app.MapAdminStudentDirectory();
 app.MapImageUploadHttpEndpoints();
 app.MapSharedOriginalEndpoints();
-app.MapExamArchive();
 app.MapOssHttpEndpoints();
 app.MapTextbookAudioHttpEndpoints();
 app.MapListeningCalendar();

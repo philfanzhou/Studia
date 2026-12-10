@@ -17,7 +17,7 @@ internal static class SharedOriginalEndpoints
     internal static bool Enabled(IConfiguration config, string student) => student.Length is > 0 and <= 36 &&
         config.GetSection("SharedOriginals:EnabledStudents").GetChildren().Any(item => item.Value == student);
 
-    internal static ValueTask<object?> PortalOnly(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
+    private static ValueTask<object?> PortalOnly(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
     {
         var http = invocation.HttpContext;
         var key = http.RequestServices.GetRequiredService<IConfiguration>()["SharedOriginals:PortalKey"];
@@ -42,9 +42,7 @@ internal static class SharedOriginalEndpoints
     {
         var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, IConfiguration config, CancellationToken ct) =>
         {
-            var enrolled = Enabled(config, studentId);
-            if (owner == Guid.Empty || !enrolled && (kind != "emenda-job" || !Guid.TryParseExact(studentId, "D", out _)))
-                return StudentHttpResponse.NotFound("Original intake unavailable.");
+            if (owner == Guid.Empty || !Enabled(config, studentId)) return StudentHttpResponse.NotFound("Original intake unavailable.");
             var limit = kind == "chat" ? GuardedImageDecoder.MaxQuestionBytes : SharedOriginalStore.MaxBytes;
             if (http.Request.ContentLength > limit) return Results.StatusCode(413);
             try
@@ -53,8 +51,7 @@ internal static class SharedOriginalEndpoints
                 var mime = SharedOriginalStore.DetectMime(bytes);
                 if (mime == null || mime != http.Request.ContentType || kind == "emenda-job" && mime == "image/webp") return StudentHttpResponse.BadRequest("Invalid original media type.");
                 if (kind == "chat") { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }
-                var image = await store.HoldAsync(studentId, kind, owner, bytes, enrolled, ct);
-                if (image == null) return StudentHttpResponse.NotFound("Original intake unavailable.");
+                var image = await store.HoldAsync(studentId, kind, owner, bytes, ct);
                 return kind == "chat" ? ChatDescriptor(image) : StudentHttpResponse.Ok(image);
             }
             catch (Exception e) when (e is ArgumentException or ImageMagick.MagickException) { return StudentHttpResponse.BadRequest("Invalid original image."); }

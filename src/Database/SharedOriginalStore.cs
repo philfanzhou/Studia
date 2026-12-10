@@ -28,11 +28,11 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
         return buffer.ToArray();
     }
 
-    internal Task LockStudentAsync(string student, CancellationToken ct) => SourceObjectLocks.AcquireAsync(db, ["shared-original/student/" + student], ct);
+    private Task LockStudentAsync(string student, CancellationToken ct) => SourceObjectLocks.AcquireAsync(db, ["shared-original/student/" + student], ct);
 
     // Callers own the transaction and student lock. An interrupted put may leave a verified reusable object,
     // but never a ready database row pointing at an unverified object. A transport error is not a missing key.
-    internal async Task<OriginalDescriptor> RegisterLockedAsync(string student, byte[] bytes, CancellationToken ct)
+    private async Task<OriginalDescriptor> RegisterLockedAsync(string student, byte[] bytes, CancellationToken ct)
     {
         var mime = DetectMime(bytes) ?? throw new ArgumentException("Unsupported image format.");
         if (bytes.Length > MaxBytes) throw new ArgumentException("Image exceeds the byte limit.");
@@ -61,23 +61,12 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
         if (!(await ReadBoundedAsync(stream, expected.Length, ct)).AsSpan().SequenceEqual(expected)) throw new IOException("Original content mismatch.");
     }
 
-    internal async Task<OriginalDescriptor?> HoldAsync(string student, string kind, Guid owner, byte[] bytes, bool enrolled, CancellationToken ct)
+    internal async Task<OriginalDescriptor> HoldAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockStudentAsync(student, ct);
-        // A reference job can attach rotated pages and supplements for as long as it holds an original.
-        // Check and inherit this grant under the same lock that serializes releases.
-        var worksheetJob = kind == "emenda-job" && Guid.TryParseExact(student, "D", out _) &&
-            await db.Database.SqlQuery<bool>($"""
-                SELECT EXISTS(SELECT FROM original_hold h JOIN shared_original o USING(image_id)
-                WHERE h.kind={kind} AND h.owner_id={owner} AND h.worksheet_job AND o.student_id={student}) AS "Value"
-                """).SingleAsync(ct);
-        if (!enrolled && !worksheetJob) return null;
         var image = await RegisterLockedAsync(student, bytes, ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO original_hold(image_id, kind, owner_id, worksheet_job) VALUES ({image.ImageId},{kind},{owner},{worksheetJob})
-            ON CONFLICT (image_id, kind, owner_id) DO UPDATE SET worksheet_job=original_hold.worksheet_job OR EXCLUDED.worksheet_job
-            """, ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO original_hold VALUES ({image.ImageId},{kind},{owner}) ON CONFLICT DO NOTHING", ct);
         await tx.CommitAsync(ct);
         return image;
     }

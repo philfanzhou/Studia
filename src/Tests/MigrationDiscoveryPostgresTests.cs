@@ -55,6 +55,7 @@ public sealed class MigrationDiscoveryPostgresTests
         "20261130100000_RetireMistakeSourceIntegration",
         "20261210000000_AddExamArchive",
         "20261210010000_AddWorksheetPages",
+        "20261210020000_RetireWorksheetArchive",
     };
 
     [Fact]
