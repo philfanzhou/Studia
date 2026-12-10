@@ -170,7 +170,7 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
             App.Use(async (context, next) => { observe(context); await next(); });
         }
         App.UseAuthentication(); App.UseAuthorization();
-        App.MapAdminStudentDirectory(); App.MapStudentHttpEndpoints(); App.MapImageUploadHttpEndpoints(); App.MapSharedOriginalEndpoints(); App.MapExamArchive(); App.MapOssHttpEndpoints(); await App.StartAsync();
+        App.MapAdminStudentDirectory(); App.MapStudentHttpEndpoints(); App.MapImageUploadHttpEndpoints(); App.MapSharedOriginalEndpoints(); App.MapOssHttpEndpoints(); await App.StartAsync();
         var handler = CreateTrustedHandler();
         Client = new HttpClient(handler) { BaseAddress = new Uri(App.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()), Timeout = TimeSpan.FromSeconds(40) };
     }

@@ -57,3 +57,5 @@ _Avoid_: Current Upload Record、HTTP Success
 
 **Listening Check-in Day**:
 按服务端北京时间归属的一日听课文统计，累计有效时长严格超过十分钟才完成打卡；一次收听全部归入开始日。新版按逐遍内容时长统计；日历启用后的旧版收听按原有效性规则和实际播放时长兼容计入。
+
+Emenda owns worksheet photo intake and exam archives. Studia supplies learner identity and account mapping.
