@@ -19,14 +19,23 @@ public static class GuardedImageDecoder
         var jpeg = bytes.AsSpan().StartsWith(new byte[] { 255, 216, 255 });
         var webp = bytes.Length >= 12 && bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) && bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8);
         if (!png && !jpeg && !webp) throw new ArgumentException("Only JPEG, PNG and WebP question images are supported.");
+        InspectDimensions(bytes);
+        return Load(bytes);
+    }
+
+    public static (int Width, int Height, int? Orientation) InspectDimensions(byte[] bytes)
+    {
         ImageDecoderPolicy.EnsureInitialized();
         using var headers = new MagickImageCollection();
         headers.Ping(bytes, new MagickReadSettings { FrameCount = 2 });
         if (headers.Count != 1) throw new ArgumentException("Question images must contain one frame.");
         var frame = headers[0];
-        if (frame.Width > 8192 || frame.Height > 8192 || (long)frame.Width * frame.Height > 16_000_000)
+        if (frame.Width is 0 or > 8192 || frame.Height is 0 or > 8192 || (long)frame.Width * frame.Height > 16_000_000)
             throw new ArgumentException("Question image exceeds the pixel bounds.");
-        return Load(bytes);
+        int? orientation = frame.Orientation == Orientation.Undefined ? null : (int)frame.Orientation;
+        if (orientation is < 1 or > 8) throw new ArgumentException("Invalid image orientation.");
+        return orientation is >= 5 and <= 8 ? ((int)frame.Height, (int)frame.Width, orientation)
+            : ((int)frame.Width, (int)frame.Height, orientation);
     }
 
     public static DecodedImage Load(byte[] bytes)

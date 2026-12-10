@@ -31,6 +31,8 @@ public static class DatabaseInitializer
             await context.Database.ExecuteSqlRawAsync(RetiredStorageReferenceSchema.DropSql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(LearningHandoffSchema.Sql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(SharedOriginalSchema.Sql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(ExamArchiveSchema.Sql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(WorksheetPageSchema.Sql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(TextbookListeningSchema.ViewSql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(ListeningCalendarSchema.Sql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(LegacyListeningCalendarSchema.Sql, cancellationToken);

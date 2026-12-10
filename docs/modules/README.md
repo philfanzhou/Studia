@@ -2,6 +2,7 @@
 
 | 业务域 | 功能点入口 |
 |--------|------------|
+| Exam Archive | [Exam records, original pages, scores and analysis references](./ExamArchive.md) |
 | ImageUpload | [FingerprintCleanup](./ImageUpload/FingerprintCleanup/01-FEATURE.md), [ImageFingerprint](./ImageUpload/ImageFingerprint/01-FEATURE.md), [ImageRotation](./ImageUpload/ImageRotation.md), [ImageUploadSubmit](./ImageUpload/ImageUploadSubmit.md), [UploadRecordRevision](./ImageUpload/UploadRecordRevision.md) |
 | OssManagement | [OssObjectDelete](./OssManagement/OssObjectDelete/01-FEATURE.md), [OssObjectList](./OssManagement/OssObjectList/01-FEATURE.md), [OssObjectMove](./OssManagement/OssObjectMove/01-FEATURE.md), [OssPathQuery](./OssManagement/OssPathQuery/01-FEATURE.md) |
 | StudentOpenSubject | [AvailableSubjectList](./StudentOpenSubject/AvailableSubjectList/01-FEATURE.md), [OpenSubjectQuery](./StudentOpenSubject/OpenSubjectQuery/01-FEATURE.md), [OpenSubjectSet](./StudentOpenSubject/OpenSubjectSet/01-FEATURE.md) |

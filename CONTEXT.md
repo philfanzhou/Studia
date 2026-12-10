@@ -28,6 +28,10 @@ _Avoid_: Mistake Item、Homework、Document File
 Exact image bytes registered for one Student, identified by a stable image ID and a server-computed SHA-256. A conversation and an Emenda job can independently hold the same original. Neither attachment creates or appends an Upload Record; historical records retain their existing paths.
 _Avoid_: Upload Record, public URL, access token
 
+**Exam Archive**:
+A learner's named, dated exam with its subject, ordered original pages, and optional score. Pages hold independent references to Shared Originals. An explicit analysis may link the exam to an Emenda task. The exam survives task review or removal.
+_Avoid_: Upload Record, Homework Submission, Mistake Item
+
 **Image Fingerprint**:
 学习图片的内容身份，用于识别同一图片在采集生命周期中的重复出现。
 _Avoid_: Image Path、Upload Record
