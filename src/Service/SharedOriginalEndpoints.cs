@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
@@ -40,9 +41,14 @@ internal static class SharedOriginalEndpoints
 
     private static void MapHolder(RouteGroupBuilder group, string kind)
     {
-        var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, IConfiguration config, CancellationToken ct) =>
+        var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, StudentDbContext db, IConfiguration config, CancellationToken ct) =>
         {
-            if (owner == Guid.Empty || !Enabled(config, studentId)) return StudentHttpResponse.NotFound("Original intake unavailable.");
+            if (owner == Guid.Empty || !Enabled(config, studentId) && !(kind == "emenda-job" &&
+                await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT FROM original_hold h JOIN worksheet_page p USING(image_id)
+                    JOIN shared_original o USING(image_id) WHERE h.kind='emenda-job' AND h.owner_id={owner}
+                    AND o.student_id={studentId}) AS "Value"
+                    """).SingleAsync(ct))) return StudentHttpResponse.NotFound("Original intake unavailable.");
             var limit = kind == "chat" ? GuardedImageDecoder.MaxQuestionBytes : SharedOriginalStore.MaxBytes;
             if (http.Request.ContentLength > limit) return Results.StatusCode(413);
             try

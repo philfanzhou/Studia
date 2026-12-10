@@ -27,17 +27,19 @@ public sealed class ExamArchiveHttpTests
         client.DefaultRequestHeaders.Authorization = new("Bearer", f.Name);
         var red = SharedOriginalHttpTests.Png;
         var white = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC");
-        MultipartFormDataContent Paper(string title)
+        async Task<Guid> Upload(byte[] bytes)
         {
-            var form = new MultipartFormDataContent
-            {
-                { new StringContent(title), "title" }, { new StringContent("2"), "subject" },
-                { new StringContent("2026-11-12"), "examDate" }
-            };
-            foreach (var bytes in new[] { white, red, white })
-                form.Add(new ByteArrayContent(bytes), "pages", "page.png");
-            return form;
+            using var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = new("image/png");
+            using var response = await client.PutAsync($"/api/students/{student}/worksheet-pages", content);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("imageId").GetGuid();
         }
+        var pages = new[] { await Upload(white), await Upload(red), await Upload(white) };
+        Assert.Equal(pages[0], pages[2]);
+        JsonContent Paper(string title) => JsonContent.Create(new { title, subject = 2, examDate = "2026-11-12", pages });
+        using var foreign = Paper("Forbidden page reference");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsync($"/api/students/{Guid.NewGuid()}/exams/{id}", foreign)).StatusCode);
         using var first = Paper("Midterm");
         (await client.PutAsync(path, first)).EnsureSuccessStatusCode();
         Assert.Equal(0L, await f.ScalarAsync<long>("SELECT count(*) FROM image_upload_record"));
@@ -55,10 +57,30 @@ public sealed class ExamArchiveHttpTests
         var exam = (await client.GetFromJsonAsync<JsonElement>(root + "?subject=2")).GetProperty("data").GetProperty("items")[0];
         Assert.Equal(96.5m, exam.GetProperty("score").GetDecimal());
         Assert.Equal(3, exam.GetProperty("pageCount").GetInt32());
+        var longPaper = new { title = "Full exam", subject = 2, examDate = "2026-11-12", pages = Enumerable.Repeat(pages[0], 60) };
+        var longPath = $"{root}/{Guid.NewGuid()}";
+        (await client.PutAsJsonAsync(longPath, longPaper)).EnsureSuccessStatusCode();
+        var manifest = (await client.GetFromJsonAsync<JsonElement>(longPath + "/page-ids")).GetProperty("data");
+        Assert.Equal(60, manifest.GetArrayLength());
+        Assert.Equal(pages[0], manifest[59].GetGuid());
         var job = Guid.NewGuid();
         (await client.PutAsync(path + "/analysis/" + job, null)).EnsureSuccessStatusCode();
         (await client.PutAsync(path + "/analysis/" + job, null)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsync(path + "/analysis/" + Guid.NewGuid(), null)).StatusCode);
+        var holds = $"/api/students/{student}/emenda-jobs/{job}/originals";
+        using var resolve = JsonContent.Create(new { pages });
+        using var descriptors = await f.SendAsync(HttpMethod.Post, $"/api/students/{student}/worksheet-pages/resolve", "originals.hold", resolve);
+        var ordered = (await descriptors.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data");
+        Assert.Equal(pages, ordered.EnumerateArray().Select(row => row.GetProperty("imageId").GetGuid()));
+        Assert.Equal(0L, await f.ScalarAsync<long>("SELECT count(*) FROM original_hold"));
+        using var selection = JsonContent.Create(new { pages });
+        (await f.SendAsync(HttpMethod.Post, holds + "/references", "originals.hold", selection)).EnsureSuccessStatusCode();
+        Assert.Equal(2L, await f.ScalarAsync<long>("SELECT count(*) FROM original_hold"));
+        using var held = await f.SendAsync(HttpMethod.Get, holds + "/" + pages[0], "originals.hold");
+        Assert.Equal(white, await held.EnsureSuccessStatusCode().Content.ReadAsByteArrayAsync());
+        using var other = JsonContent.Create(new { pages });
+        Assert.Equal(HttpStatusCode.NotFound, (await f.SendAsync(HttpMethod.Post,
+            holds.Replace(student.ToString(), Guid.NewGuid().ToString()) + "/references", "originals.hold", other)).StatusCode);
         var results = path + "/analysis/" + job + "/result";
         (await client.PutAsJsonAsync(results, new { version = 2, total = 17, incorrect = 2, uncertain = 1 })).EnsureSuccessStatusCode();
         (await client.PutAsJsonAsync(results, new { version = 1, total = 12, incorrect = 1, uncertain = 0 })).EnsureSuccessStatusCode();
