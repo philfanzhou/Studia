@@ -43,7 +43,8 @@ internal static class SharedOriginalEndpoints
     {
         var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, StudentDbContext db, IConfiguration config, CancellationToken ct) =>
         {
-            if (owner == Guid.Empty || !Enabled(config, studentId) && !(kind == "emenda-job" &&
+            // Only canonical profile UUIDs can own pages admitted by the worksheet upload API.
+            if (owner == Guid.Empty || !Enabled(config, studentId) && !(kind == "emenda-job" && Guid.TryParseExact(studentId, "D", out _) &&
                 await db.Database.SqlQuery<bool>($"""
                     SELECT EXISTS(SELECT FROM original_hold h JOIN worksheet_page p USING(image_id)
                     JOIN shared_original o USING(image_id) WHERE h.kind='emenda-job' AND h.owner_id={owner}

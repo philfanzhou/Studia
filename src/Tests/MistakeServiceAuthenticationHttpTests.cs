@@ -32,6 +32,8 @@ public sealed class MistakeServiceAuthenticationHttpTests
     private static readonly (HttpMethod Method, string Path)[] Routes =
     [
         (HttpMethod.Post, Job),
+        (HttpMethod.Post, Job + "/references"),
+        (HttpMethod.Post, "/api/students/student-1/worksheet-pages/resolve"),
         (HttpMethod.Get, Job + "/22222222-2222-2222-2222-222222222222"),
         (HttpMethod.Delete, Job + "/22222222-2222-2222-2222-222222222222")
     ];
@@ -277,7 +279,7 @@ public sealed class MistakeServiceAuthenticationHttpTests
             var handlers = new HandlerCounter();
             var counted = app.MapGroup("");
             counted.AddEndpointFilter((context, next) => { Interlocked.Increment(ref handlers.Count); return next(context); });
-            counted.MapStudentHttpEndpoints(); counted.MapImageUploadHttpEndpoints(); counted.MapSharedOriginalEndpoints();
+            counted.MapStudentHttpEndpoints(); counted.MapImageUploadHttpEndpoints(); counted.MapSharedOriginalEndpoints(); counted.MapExamArchive();
             app.MapGet("/health", () => Microsoft.AspNetCore.Http.Results.NoContent());
             await app.StartAsync();
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
