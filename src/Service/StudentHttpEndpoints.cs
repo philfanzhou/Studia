@@ -45,11 +45,9 @@ public static partial class StudentHttpEndpoints
         [FromBody] CreateStudentRequest request,
         StudentProfileDomainService profileService)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return StudentHttpResponse.BadRequest("Name is required");
-
-        if (request.Name.Trim().Length > 100)
-            return StudentHttpResponse.BadRequest("Name must not exceed 100 characters");
+        var nameError = ValidateStudentName(request.Name);
+        if (nameError != null)
+            return StudentHttpResponse.BadRequest(nameError);
 
         if (request.Grade == (int)Grade.Unspecified)
             return StudentHttpResponse.BadRequest("Grade is required");
@@ -57,9 +55,9 @@ public static partial class StudentHttpEndpoints
         if (request.IdentityAccountIds.Count == 0)
             return StudentHttpResponse.BadRequest("At least one Identity Account ID is required");
 
-        var invalidIds = request.IdentityAccountIds.Where(id => !Guid.TryParse(id, out _)).ToList();
-        if (invalidIds.Count > 0)
-            return StudentHttpResponse.BadRequest($"Invalid Identity Account IDs: {string.Join(", ", invalidIds)}");
+        var invalidIdsError = FindInvalidIdentityAccountIds(request.IdentityAccountIds);
+        if (invalidIdsError != null)
+            return StudentHttpResponse.BadRequest(invalidIdsError);
 
         var model = await profileService.CreateAsync(
             request.Name.Trim(),
@@ -85,11 +83,9 @@ public static partial class StudentHttpEndpoints
         [FromBody] UpdateStudentRequest request,
         StudentProfileDomainService profileService)
     {
-        if (string.IsNullOrWhiteSpace(request.Name))
-            return StudentHttpResponse.BadRequest("Name is required");
-
-        if (request.Name.Trim().Length > 100)
-            return StudentHttpResponse.BadRequest("Name must not exceed 100 characters");
+        var nameError = ValidateStudentName(request.Name);
+        if (nameError != null)
+            return StudentHttpResponse.BadRequest(nameError);
 
         if (request.Grade == 0)
             return StudentHttpResponse.BadRequest("Grade is required");
@@ -97,9 +93,9 @@ public static partial class StudentHttpEndpoints
         List<string>? userIds = null;
         if (request.IdentityAccountIds != null && request.IdentityAccountIds.Count > 0)
         {
-            var invalidIds = request.IdentityAccountIds.Where(accId => !Guid.TryParse(accId, out _)).ToList();
-            if (invalidIds.Count > 0)
-                return StudentHttpResponse.BadRequest($"Invalid Identity Account IDs: {string.Join(", ", invalidIds)}");
+            var invalidIdsError = FindInvalidIdentityAccountIds(request.IdentityAccountIds);
+            if (invalidIdsError != null)
+                return StudentHttpResponse.BadRequest(invalidIdsError);
             userIds = request.IdentityAccountIds.ToList();
         }
 
@@ -165,7 +161,7 @@ public static partial class StudentHttpEndpoints
         string accountId,
         StudentUserMappingDomainService mappingService)
     {
-        if (string.IsNullOrWhiteSpace(accountId) || !Guid.TryParse(accountId, out _))
+        if (!IsValidAccountId(accountId))
             return StudentHttpResponse.BadRequest("Invalid identity_account_id format");
 
         var result = await mappingService.LinkUserAsync(id, accountId).ConfigureAwait(false);
@@ -180,7 +176,7 @@ public static partial class StudentHttpEndpoints
         string accountId,
         StudentUserMappingDomainService mappingService)
     {
-        if (string.IsNullOrWhiteSpace(accountId) || !Guid.TryParse(accountId, out _))
+        if (!IsValidAccountId(accountId))
             return StudentHttpResponse.BadRequest("Invalid account_id format");
 
         var result = await mappingService.UnlinkUserAsync(id, accountId).ConfigureAwait(false);
@@ -194,7 +190,7 @@ public static partial class StudentHttpEndpoints
         string accountId,
         StudentUserMappingDomainService mappingService)
     {
-        if (string.IsNullOrWhiteSpace(accountId) || !Guid.TryParse(accountId, out _))
+        if (!IsValidAccountId(accountId))
             return StudentHttpResponse.BadRequest("Invalid account_id format");
 
         var profiles = await mappingService.GetStudentsByUserIdAsync(accountId).ConfigureAwait(false);
@@ -211,7 +207,7 @@ public static partial class StudentHttpEndpoints
         string accountId,
         StudentUserMappingDomainService mappingService)
     {
-        if (string.IsNullOrWhiteSpace(accountId) || !Guid.TryParse(accountId, out _))
+        if (!IsValidAccountId(accountId))
             return StudentHttpResponse.BadRequest("Invalid identity_account_id format");
 
         var result = await mappingService.SetDefaultStudentAsync(id, accountId).ConfigureAwait(false);
@@ -301,4 +297,29 @@ public static partial class StudentHttpEndpoints
 
         return StudentHttpResponse.Ok(subjects);
     }
+
+    /// <summary>Returns the request validation message for a student name, or null when the name is accepted.</summary>
+    private static string? ValidateStudentName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return "Name is required";
+
+        if (name.Trim().Length > 100)
+            return "Name must not exceed 100 characters";
+
+        return null;
+    }
+
+    /// <summary>Returns the request validation message for identity account IDs that are not UUIDs, or null when all are valid.</summary>
+    private static string? FindInvalidIdentityAccountIds(IEnumerable<string> accountIds)
+    {
+        var invalidIds = accountIds.Where(id => !Guid.TryParse(id, out _)).ToList();
+        return invalidIds.Count > 0
+            ? $"Invalid Identity Account IDs: {string.Join(", ", invalidIds)}"
+            : null;
+    }
+
+    /// <summary>Returns whether an identity account ID is a well-formed UUID.</summary>
+    private static bool IsValidAccountId(string accountId) =>
+        !string.IsNullOrWhiteSpace(accountId) && Guid.TryParse(accountId, out _);
 }
