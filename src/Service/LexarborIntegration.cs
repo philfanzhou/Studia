@@ -37,7 +37,7 @@ public sealed class LexarborIntegrationOptions
         var baseUrl = (configuration[$"{LexarborOptions.SectionName}:BaseUrl"] ?? string.Empty).Trim().TrimEnd('/');
         if (apiKey.Length > 0)
         {
-            if (!LexarborApiKey.IsValid(apiKey)) throw Invalid("ApiKey");
+            if (!LexarborApiKey.IsValid(apiKey)) throw IntegrationConfiguration.Invalid(Section, "ApiKey");
             var allowInsecureHttp = configuration.GetValue<bool>("Lexarbor:AllowInsecureHttp");
             if (!LexarborApiKey.IsAllowedEndpoint(baseUrl, allowInsecureHttp))
                 throw new InvalidOperationException(
@@ -47,9 +47,9 @@ public sealed class LexarborIntegrationOptions
 
         var enabled = Boolean(section, "Enabled");
         var insecure = Boolean(section, "AllowInsecureHttp");
-        var issuer = Text(section, "Issuer", "urn:ruoyu:student");
-        var audience = Text(section, "Audience", "urn:lexarbor:integration");
-        var subject = Text(section, "Subject", "ruoyu.student");
+        var issuer = IntegrationConfiguration.Text(section, Section, "Issuer", "urn:ruoyu:student");
+        var audience = IntegrationConfiguration.Text(section, Section, "Audience", "urn:lexarbor:integration");
+        var subject = IntegrationConfiguration.Text(section, Section, "Subject", "ruoyu.student");
         if (!enabled) return new LexarborIntegrationOptions();
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var address)
             || (address.Scheme != Uri.UriSchemeHttps && !(insecure && address.Scheme == Uri.UriSchemeHttp))
@@ -57,7 +57,7 @@ public sealed class LexarborIntegrationOptions
             throw new InvalidOperationException(
                 $"{Section}:Enabled requires an HTTPS Lexarbor:BaseUrl; controlled HTTP requires {Section}:AllowInsecureHttp.");
         var kid = section["KeyId"];
-        if (kid is null || !Regex.IsMatch(kid, "^[A-Za-z0-9._-]{1,128}$")) throw Invalid("KeyId");
+        if (kid is null || !Regex.IsMatch(kid, "^[A-Za-z0-9._-]{1,128}$")) throw IntegrationConfiguration.Invalid(Section, "KeyId");
         try
         {
             var path = section["PrivateKeyPath"] ?? string.Empty;
@@ -76,7 +76,7 @@ public sealed class LexarborIntegrationOptions
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or CryptographicException)
         {
-            throw Invalid("PrivateKeyPath");
+            throw IntegrationConfiguration.Invalid(Section, "PrivateKeyPath");
         }
     }
 
@@ -85,17 +85,8 @@ public sealed class LexarborIntegrationOptions
         var value = section[key];
         if (value is null) return false;
         if (bool.TryParse(value, out var result)) return result;
-        throw Invalid(key);
+        throw IntegrationConfiguration.Invalid(Section, key);
     }
-
-    private static string Text(IConfiguration section, string key, string fallback)
-    {
-        var value = section[key] ?? fallback;
-        if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsWhiteSpace)) throw Invalid(key);
-        return value;
-    }
-
-    private static InvalidOperationException Invalid(string key) => new($"{Section}:{key} is invalid or incomplete.");
 }
 
 internal sealed class LexarborIntegrationAuthenticationHandler(LexarborIntegrationOptions options) : DelegatingHandler
