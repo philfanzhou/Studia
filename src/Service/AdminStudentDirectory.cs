@@ -11,6 +11,13 @@ namespace Ruoyu.Study.Student.Service;
 
 internal static class AdminStudentDirectory
 {
+    // The admin key is a shared secret of 32 to 4096 printable ASCII characters.
+    private const int MinApiKeyLength = 32;
+    private const int MaxApiKeyLength = 4096;
+    private const int MaxKeywordLength = 100;
+    private const int MinPage = 1;
+    private const int MaxPage = 100000;
+
     internal static void MapAdminStudentDirectory(this IEndpointRouteBuilder app) =>
         app.MapGet("/api/admin/integrations/student-directory/search", SearchAsync);
 
@@ -19,18 +26,18 @@ internal static class AdminStudentDirectory
     {
         http.Response.Headers.CacheControl = "no-store";
         var secret = config["AdminStudentDirectory:EmendaApiKey"];
-        if (string.IsNullOrWhiteSpace(secret) || secret.Length is < 32 or > 4096 || secret.Any(c => c < '!' || c > '~'))
+        if (string.IsNullOrWhiteSpace(secret) || secret.Length is < MinApiKeyLength or > MaxApiKeyLength || secret.Any(c => c < '!' || c > '~'))
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
 
         var header = http.Request.Headers["X-Studia-Admin-Api-Key"];
-        if (header.Count != 1 || header[0] is not { Length: > 0 and <= 4096 } supplied ||
+        if (header.Count != 1 || header[0] is not { Length: > 0 and <= MaxApiKeyLength } supplied ||
             !CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(secret)),
                 SHA256.HashData(Encoding.UTF8.GetBytes(supplied))))
             return Results.Unauthorized();
 
         var keyword = q?.Trim();
-        var current = page ?? 1;
-        if (string.IsNullOrEmpty(keyword) || keyword.Length > 100 || current is < 1 or > 100000)
+        var current = page ?? MinPage;
+        if (string.IsNullOrEmpty(keyword) || keyword.Length > MaxKeywordLength || current is < MinPage or > MaxPage)
             return StudentHttpResponse.BadRequest("Send a name keyword of 1 to 100 characters and a valid page.");
 
         const int size = 20;
@@ -41,7 +48,7 @@ internal static class AdminStudentDirectory
         return StudentHttpResponse.Ok(new
         {
             items = candidates.Take(size),
-            nextPage = candidates.Count > size && current < 100000 ? current + 1 : (int?)null
+            nextPage = candidates.Count > size && current < MaxPage ? current + 1 : (int?)null
         });
     }
 }
