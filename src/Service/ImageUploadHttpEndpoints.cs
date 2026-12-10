@@ -248,8 +248,8 @@ public static partial class ImageUploadHttpEndpoints
         [FromQuery] int? pageSize,
         IImageUploadRecordRepository uploadRecordRepository)
     {
-        var normalizedPage = Math.Max(page ?? 1, 1);
-        var normalizedPageSize = Math.Clamp(pageSize is > 0 ? pageSize.Value : 20, 1, 100);
+        var normalizedPage = PageQuery.NormalizePage(page);
+        var normalizedPageSize = PageQuery.NormalizePageSize(pageSize);
 
         var studentIdFilter = string.IsNullOrWhiteSpace(studentId) ? null : studentId;
         var statusFilter = (status.HasValue && status.Value != 0) ? status.Value : -1;

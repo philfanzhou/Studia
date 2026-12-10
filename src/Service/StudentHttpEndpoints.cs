@@ -126,8 +126,8 @@ public static partial class StudentHttpEndpoints
         [FromQuery] int? pageSize,
         StudentProfileDomainService profileService)
     {
-        var normalizedPage = Math.Max(page ?? 1, 1);
-        var normalizedPageSize = Math.Clamp(pageSize is > 0 ? pageSize.Value : 20, 1, 100);
+        var normalizedPage = PageQuery.NormalizePage(page);
+        var normalizedPageSize = PageQuery.NormalizePageSize(pageSize);
 
         var nameFilter = string.IsNullOrWhiteSpace(name) ? null : name;
         Grade? gradeFilter = grade.HasValue && grade.Value != (int)Grade.Unspecified
