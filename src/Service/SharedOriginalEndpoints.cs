@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
@@ -41,15 +40,11 @@ internal static class SharedOriginalEndpoints
 
     private static void MapHolder(RouteGroupBuilder group, string kind)
     {
-        var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, StudentDbContext db, IConfiguration config, CancellationToken ct) =>
+        var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, IConfiguration config, CancellationToken ct) =>
         {
-            // Only canonical profile UUIDs can own pages admitted by the worksheet upload API.
-            if (owner == Guid.Empty || !Enabled(config, studentId) && !(kind == "emenda-job" && Guid.TryParseExact(studentId, "D", out _) &&
-                await db.Database.SqlQuery<bool>($"""
-                    SELECT EXISTS(SELECT FROM original_hold h JOIN worksheet_page p USING(image_id)
-                    JOIN shared_original o USING(image_id) WHERE h.kind='emenda-job' AND h.owner_id={owner}
-                    AND o.student_id={studentId}) AS "Value"
-                    """).SingleAsync(ct))) return StudentHttpResponse.NotFound("Original intake unavailable.");
+            var enrolled = Enabled(config, studentId);
+            if (owner == Guid.Empty || !enrolled && (kind != "emenda-job" || !Guid.TryParseExact(studentId, "D", out _)))
+                return StudentHttpResponse.NotFound("Original intake unavailable.");
             var limit = kind == "chat" ? GuardedImageDecoder.MaxQuestionBytes : SharedOriginalStore.MaxBytes;
             if (http.Request.ContentLength > limit) return Results.StatusCode(413);
             try
@@ -58,7 +53,8 @@ internal static class SharedOriginalEndpoints
                 var mime = SharedOriginalStore.DetectMime(bytes);
                 if (mime == null || mime != http.Request.ContentType || kind == "emenda-job" && mime == "image/webp") return StudentHttpResponse.BadRequest("Invalid original media type.");
                 if (kind == "chat") { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }
-                var image = await store.HoldAsync(studentId, kind, owner, bytes, ct);
+                var image = await store.HoldAsync(studentId, kind, owner, bytes, enrolled, ct);
+                if (image == null) return StudentHttpResponse.NotFound("Original intake unavailable.");
                 return kind == "chat" ? ChatDescriptor(image) : StudentHttpResponse.Ok(image);
             }
             catch (Exception e) when (e is ArgumentException or ImageMagick.MagickException) { return StudentHttpResponse.BadRequest("Invalid original image."); }

@@ -39,9 +39,10 @@ internal static class WorksheetPages
             var pages = await GetAsync(db, student, input.Pages, ct);
             if (pages == null) return StudentHttpResponse.NotFound("Page not found.");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO original_hold(image_id, kind, owner_id)
-                SELECT DISTINCT image_id, 'emenda-job', {job} FROM shared_original
-                WHERE student_id={student} AND image_id=ANY({input.Pages}) ON CONFLICT DO NOTHING
+                INSERT INTO original_hold(image_id, kind, owner_id, worksheet_job)
+                SELECT DISTINCT image_id, 'emenda-job', {job}, true FROM shared_original
+                WHERE student_id={student} AND image_id=ANY({input.Pages})
+                ON CONFLICT (image_id, kind, owner_id) DO UPDATE SET worksheet_job=true
                 """, ct);
             await tx.CommitAsync(ct);
             return StudentHttpResponse.Ok(pages);

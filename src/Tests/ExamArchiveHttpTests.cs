@@ -81,6 +81,22 @@ public sealed class ExamArchiveHttpTests
         using var other = JsonContent.Create(new { pages });
         Assert.Equal(HttpStatusCode.NotFound, (await f.SendAsync(HttpMethod.Post,
             holds.Replace(student.ToString(), Guid.NewGuid().ToString()) + "/references", "originals.hold", other)).StatusCode);
+        async Task<HttpResponseMessage> AttachDerivedAsync(byte marker)
+        {
+            using var content = new ByteArrayContent([.. red, marker]);
+            content.Headers.ContentType = new("image/png");
+            return await f.SendAsync(HttpMethod.Post, holds, "originals.hold", content);
+        }
+        using var derived = await AttachDerivedAsync(1);
+        var derivedId = (await derived.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("imageId").GetGuid();
+        foreach (var original in pages.Distinct())
+            (await f.SendAsync(HttpMethod.Delete, holds + "/" + original)).EnsureSuccessStatusCode();
+        using var second = await AttachDerivedAsync(2);
+        var secondId = (await second.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>()).GetProperty("data").GetProperty("imageId").GetGuid();
+        foreach (var original in new[] { derivedId, secondId })
+            (await f.SendAsync(HttpMethod.Delete, holds + "/" + original)).EnsureSuccessStatusCode();
+        using var revoked = await AttachDerivedAsync(3);
+        Assert.Equal(HttpStatusCode.NotFound, revoked.StatusCode);
         var results = path + "/analysis/" + job + "/result";
         (await client.PutAsJsonAsync(results, new { version = 2, total = 17, incorrect = 2, uncertain = 1 })).EnsureSuccessStatusCode();
         (await client.PutAsJsonAsync(results, new { version = 1, total = 12, incorrect = 1, uncertain = 0 })).EnsureSuccessStatusCode();
