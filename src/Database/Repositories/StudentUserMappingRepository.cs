@@ -16,23 +16,12 @@ public class StudentUserMappingRepository : IStudentUserMappingRepository
 
     public async Task AddAsync(StudentUserMappingModel model)
     {
-        var entity = new StudentUserMappingEntity
-        {
-            StudentId = model.StudentId,
-            UserId = model.UserId,
-            IsDefault = model.IsDefault
-        };
-        await _dbContext.StudentUserMappings.AddAsync(entity).ConfigureAwait(false);
+        await _dbContext.StudentUserMappings.AddAsync(ToEntity(model)).ConfigureAwait(false);
     }
 
     public async Task AddRangeAsync(List<StudentUserMappingModel> models)
     {
-        var entities = models.Select(m => new StudentUserMappingEntity
-        {
-            StudentId = m.StudentId,
-            UserId = m.UserId,
-            IsDefault = m.IsDefault
-        }).ToList();
+        var entities = models.Select(ToEntity).ToList();
         await _dbContext.StudentUserMappings.AddRangeAsync(entities).ConfigureAwait(false);
     }
 
@@ -52,12 +41,7 @@ public class StudentUserMappingRepository : IStudentUserMappingRepository
             .Where(m => m.StudentId == studentId)
             .ToListAsync().ConfigureAwait(false);
 
-        return entities.Select(e => new StudentUserMappingModel
-        {
-            StudentId = e.StudentId,
-            UserId = e.UserId,
-            IsDefault = e.IsDefault
-        }).ToList();
+        return entities.Select(ToModel).ToList();
     }
 
     public async Task<List<StudentUserMappingModel>> GetByUserIdAsync(string userId)
@@ -68,12 +52,7 @@ public class StudentUserMappingRepository : IStudentUserMappingRepository
             .ThenBy(m => m.StudentId)
             .ToListAsync().ConfigureAwait(false);
 
-        return entities.Select(e => new StudentUserMappingModel
-        {
-            StudentId = e.StudentId,
-            UserId = e.UserId,
-            IsDefault = e.IsDefault
-        }).ToList();
+        return entities.Select(ToModel).ToList();
     }
 
     public async Task<bool> ExistsAsync(Guid studentId, string userId)
@@ -119,4 +98,19 @@ public class StudentUserMappingRepository : IStudentUserMappingRepository
         }
     }
 
+    // Every read path returns the same mapping fields.
+    private static StudentUserMappingModel ToModel(StudentUserMappingEntity entity) => new()
+    {
+        StudentId = entity.StudentId,
+        UserId = entity.UserId,
+        IsDefault = entity.IsDefault
+    };
+
+    // Every write path maps the same three fields onto the entity.
+    private static StudentUserMappingEntity ToEntity(StudentUserMappingModel model) => new()
+    {
+        StudentId = model.StudentId,
+        UserId = model.UserId,
+        IsDefault = model.IsDefault
+    };
 }

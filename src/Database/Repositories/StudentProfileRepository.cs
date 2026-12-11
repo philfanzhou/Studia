@@ -33,14 +33,7 @@ public class StudentProfileRepository : IStudentProfileRepository
         var entity = await _dbContext.StudentProfiles.FindAsync(id).ConfigureAwait(false);
         if (entity == null) return null;
 
-        return new StudentProfileModel
-        {
-            Id = entity.Id,
-            Name = entity.Name,
-            Grade = (Grade)entity.Grade,
-            CreatedAt = entity.CreatedAt,
-            UpdatedAt = entity.UpdatedAt
-        };
+        return ToModel(entity);
     }
 
     public async Task<bool> UpdateAsync(StudentProfileModel model)
@@ -81,15 +74,18 @@ public class StudentProfileRepository : IStudentProfileRepository
             .Take(pageSize)
             .ToListAsync().ConfigureAwait(false);
 
-        var items = entities.Select(e => new StudentProfileModel
-        {
-            Id = e.Id,
-            Name = e.Name,
-            Grade = (Grade)e.Grade,
-            CreatedAt = e.CreatedAt,
-            UpdatedAt = e.UpdatedAt
-        }).ToList();
+        var items = entities.Select(ToModel).ToList();
 
         return (items, totalCount);
     }
+
+    // Every read path returns the same profile fields.
+    private static StudentProfileModel ToModel(StudentProfileEntity entity) => new()
+    {
+        Id = entity.Id,
+        Name = entity.Name,
+        Grade = (Grade)entity.Grade,
+        CreatedAt = entity.CreatedAt,
+        UpdatedAt = entity.UpdatedAt
+    };
 }
