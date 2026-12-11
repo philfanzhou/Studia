@@ -16,20 +16,22 @@ public class StudentOpenSubjectRepository : IStudentOpenSubjectRepository
 
     public async Task<List<StudentOpenSubjectModel>> GetByStudentIdAsync(Guid studentId)
     {
-        var entities = await _dbContext.StudentOpenSubjects
-            .Where(e => e.StudentId == studentId)
-            .OrderBy(e => e.Subject)
-            .ToListAsync().ConfigureAwait(false);
-
-        return entities.Select(ToModel).ToList();
+        return await ReadAsync(_dbContext.StudentOpenSubjects
+            .Where(e => e.StudentId == studentId)).ConfigureAwait(false);
     }
 
     public async Task<List<StudentOpenSubjectModel>> GetActiveByStudentIdAsync(Guid studentId, DateOnly currentDate)
     {
-        var entities = await _dbContext.StudentOpenSubjects
+        return await ReadAsync(_dbContext.StudentOpenSubjects
             .Where(e => e.StudentId == studentId)
             .Where(e => e.OpenStartDate <= currentDate)
-            .Where(e => e.OpenEndDate == null || e.OpenEndDate >= currentDate)
+            .Where(e => e.OpenEndDate == null || e.OpenEndDate >= currentDate)).ConfigureAwait(false);
+    }
+
+    // One read path for the subject lists: same ordering and same mapping.
+    private async Task<List<StudentOpenSubjectModel>> ReadAsync(IQueryable<StudentOpenSubjectEntity> query)
+    {
+        var entities = await query
             .OrderBy(e => e.Subject)
             .ToListAsync().ConfigureAwait(false);
 
