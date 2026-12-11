@@ -19,6 +19,16 @@ namespace Ruoyu.Study.Student.Host.Services;
 /// </summary>
 public class ImageClassificationWorker : BackgroundService
 {
+    /// <summary>How many stale Processing records are reset back to Pending during startup recovery.</summary>
+    private const int StaleRecordRecoveryLimit = 100;
+
+    /// <summary>How many Pending records are enqueued for classification during startup recovery.</summary>
+    private const int PendingEnqueueLimit = 1000;
+
+    /// <summary>How many times a concurrent update is retried before the record is left alone.</summary>
+    /// <remarks>The warning below repeats the attempt count as plain text so its log template stays a compile-time constant.</remarks>
+    private const int MarkProcessingAttempts = 3;
+
     private readonly IServiceProvider _serviceProvider;
     private readonly IUploadAnalysisQueue _queue;
     private readonly ILogger<ImageClassificationWorker> _logger;
@@ -66,7 +76,7 @@ public class ImageClassificationWorker : BackgroundService
             var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
             // Reset stale Processing records back to Pending
-            var staleRecords = await uploadRecordRepo.GetByStatusAsync((int)UploadStatus.Processing, 100).ConfigureAwait(false);
+            var staleRecords = await uploadRecordRepo.GetByStatusAsync((int)UploadStatus.Processing, StaleRecordRecoveryLimit).ConfigureAwait(false);
             var resetCount = 0;
             foreach (var record in staleRecords)
             {
@@ -90,7 +100,7 @@ public class ImageClassificationWorker : BackgroundService
             }
 
             // Enqueue all Pending records
-            var pendingRecords = await uploadRecordRepo.GetByStatusAsync((int)UploadStatus.Pending, 1000).ConfigureAwait(false);
+            var pendingRecords = await uploadRecordRepo.GetByStatusAsync((int)UploadStatus.Pending, PendingEnqueueLimit).ConfigureAwait(false);
             foreach (var record in pendingRecords)
             {
                 _queue.Enqueue(record.Id);
@@ -182,7 +192,7 @@ public class ImageClassificationWorker : BackgroundService
 
     private async Task MarkProcessingAsync(ImageUploadRecordModel record, IImageUploadRecordRepository repo, IUnitOfWork uow)
     {
-        for (int attempt = 0; attempt < 3; attempt++)
+        for (int attempt = 0; attempt < MarkProcessingAttempts; attempt++)
         {
             record.Status = (int)UploadStatus.Processing;
             record.UpdatedAt = DateTimeOffset.UtcNow;
