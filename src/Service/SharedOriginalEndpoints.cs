@@ -12,9 +12,21 @@ namespace Ruoyu.Study.Student.Service;
 
 internal static class SharedOriginalEndpoints
 {
+    /// <summary>The longest accepted student identifier, the length of a canonical GUID string.</summary>
+    private const int MaxStudentIdLength = 36;
+
+    /// <summary>The shortest accepted portal key.</summary>
+    private const int MinPortalKeyLength = 32;
+
+    /// <summary>The longest accepted Authorization header.</summary>
+    private const int MaxAuthorizationHeaderLength = 4096;
+
+    /// <summary>The Authorization header prefix that carries the portal key.</summary>
+    private const string BearerPrefix = "Bearer ";
+
     internal static IServiceCollection AddSharedOriginals(this IServiceCollection services) => services.AddScoped<SharedOriginalStore>();
 
-    internal static bool Enabled(IConfiguration config, string student) => student.Length is > 0 and <= 36 &&
+    internal static bool Enabled(IConfiguration config, string student) => student.Length is > 0 and <= MaxStudentIdLength &&
         config.GetSection("SharedOriginals:EnabledStudents").GetChildren().Any(item => item.Value == student);
 
     private static ValueTask<object?> PortalOnly(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
@@ -22,8 +34,8 @@ internal static class SharedOriginalEndpoints
         var http = invocation.HttpContext;
         var key = http.RequestServices.GetRequiredService<IConfiguration>()["SharedOriginals:PortalKey"];
         var auth = http.Request.Headers.Authorization;
-        if (key is not { Length: >=32 } || string.IsNullOrWhiteSpace(key) || auth.Count != 1 || auth[0] is not { Length: <=4096 } header || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
-            !CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(key)), SHA256.HashData(Encoding.UTF8.GetBytes(header[7..]))))
+        if (key is not { Length: >= MinPortalKeyLength } || string.IsNullOrWhiteSpace(key) || auth.Count != 1 || auth[0] is not { Length: <= MaxAuthorizationHeaderLength } header || !header.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase) ||
+            !CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(key)), SHA256.HashData(Encoding.UTF8.GetBytes(header[BearerPrefix.Length..]))))
             return ValueTask.FromResult<object?>(Results.Unauthorized());
         return next(invocation);
     }
