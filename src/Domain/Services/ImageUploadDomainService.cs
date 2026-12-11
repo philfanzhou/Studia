@@ -36,6 +36,10 @@ public enum SyntheticFingerprintReconcileOutcome
 
 public class ImageUploadDomainService
 {
+    private const int MinPage = 1;
+    private const int DefaultPageSize = 10;
+    private const int MaxPageSize = 100;
+
     private readonly IImageUploadRecordRepository _uploadRecordRepository;
     private readonly IImageFingerprintRepository _imageFingerprintRepository;
     private readonly IUnitOfWork _unitOfWork;
@@ -193,9 +197,9 @@ public class ImageUploadDomainService
     public async Task<(List<ImageUploadRecordModel> Items, int TotalCount)> GetUploadRecordsAsync(
         string studentId, int status, int page, int pageSize)
     {
-        if (page <= 0) page = 1;
-        if (pageSize <= 0) pageSize = 10;
-        if (pageSize > 100) pageSize = 100;
+        if (page <= 0) page = MinPage;
+        if (pageSize <= 0) pageSize = DefaultPageSize;
+        if (pageSize > MaxPageSize) pageSize = MaxPageSize;
 
         return await _uploadRecordRepository.GetListAsync(studentId, status, page, pageSize);
     }
