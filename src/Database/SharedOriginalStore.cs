@@ -10,15 +10,28 @@ internal sealed record OriginalDescriptor(Guid ImageId, string Sha256, string Ob
 internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
 {
     internal const int MaxBytes = 15 * 1024 * 1024;
+
+    /// <summary>The size of the block read from the source stream while an original is buffered.</summary>
+    private const int ReadBufferBytes = 65536;
+
+    /// <summary>The byte length of the RIFF header and the WebP form type a WebP file starts with.</summary>
+    private const int WebpHeaderBytes = 12;
+
+    /// <summary>The offset of the WebP form type inside the RIFF header.</summary>
+    private const int WebpFormTypeOffset = 8;
+
+    /// <summary>The length of the RIFF and WebP form type signatures.</summary>
+    private const int FormTypeLength = 4;
+
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     internal static string? DetectMime(byte[] bytes) => bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}) ? "image/png" :
-        bytes.AsSpan().StartsWith(new byte[]{255,216,255}) ? "image/jpeg" : bytes.Length >= 12 && bytes.AsSpan(0,4).SequenceEqual("RIFF"u8) && bytes.AsSpan(8,4).SequenceEqual("WEBP"u8) ? "image/webp" : null;
+        bytes.AsSpan().StartsWith(new byte[]{255,216,255}) ? "image/jpeg" : bytes.Length >= WebpHeaderBytes && bytes.AsSpan(0,FormTypeLength).SequenceEqual("RIFF"u8) && bytes.AsSpan(WebpFormTypeOffset,FormTypeLength).SequenceEqual("WEBP"u8) ? "image/webp" : null;
 
     internal static async Task<byte[]> ReadBoundedAsync(Stream stream, int limit, CancellationToken ct)
     {
         using var buffer = new MemoryStream();
-        var block = new byte[65536];
+        var block = new byte[ReadBufferBytes];
         int read;
         while ((read = await stream.ReadAsync(block, ct)) != 0)
         {
