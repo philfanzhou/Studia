@@ -99,18 +99,18 @@ public sealed class LexarborClient : ILexarborClient
                 case 404:
                     throw new LexarborCatalogException(notFoundError, retryable: false,
                         notFoundError == BookNotFound
-                            ? "The vocabulary book was not found."
-                            : "The vocabulary unit was not found.");
+                            ? VocabularyCatalogErrorTexts.BookNotFoundText
+                            : VocabularyCatalogErrorTexts.UnitNotFoundText);
 
                 case 422:
                     throw new LexarborCatalogException(BookDisabled, retryable: false,
-                        "The vocabulary book is disabled.");
+                        VocabularyCatalogErrorTexts.BookDisabledText);
 
                 case 429:
                 case >= 500:
                     _logger?.LogWarning("Vocabulary catalog answered {Status} for {Url}", status, relativeUrl);
                     throw new LexarborCatalogException(CatalogUnavailable, retryable: true,
-                        "The vocabulary catalog is temporarily unavailable.");
+                        VocabularyCatalogErrorTexts.CatalogUnavailableText);
 
                 default:
                     _logger?.LogWarning("Vocabulary catalog answered unexpected {Status} for {Url}", status, relativeUrl);
@@ -147,7 +147,7 @@ public sealed class LexarborClient : ILexarborClient
     private void RejectSupplementary(string bookId)
     {
         if (IsSupplementary(bookId))
-            throw new LexarborCatalogException(BookNotFound, retryable: false, "The vocabulary book was not found.");
+            throw new LexarborCatalogException(BookNotFound, retryable: false, VocabularyCatalogErrorTexts.BookNotFoundText);
     }
 
     private static string EscapeSegment(string segment) => Uri.EscapeDataString((segment ?? string.Empty).Trim());
