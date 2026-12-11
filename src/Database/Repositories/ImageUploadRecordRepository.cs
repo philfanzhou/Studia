@@ -70,19 +70,20 @@ public class ImageUploadRecordRepository : IImageUploadRecordRepository
 
     public async Task<List<ImageUploadRecordModel>> GetExpiredRecordsAsync(int status, DateTimeOffset cutoff, int limit)
     {
-        var entities = await _dbContext.Set<ImageUploadRecordEntity>()
-            .Where(e => e.Status == status && e.CreatedAt < cutoff)
-            .OrderBy(e => e.CreatedAt)
-            .Take(limit)
-            .ToListAsync().ConfigureAwait(false);
-
-        return entities.Select(ToModel).ToList();
+        return await ReadByStatusAsync(_dbContext.Set<ImageUploadRecordEntity>()
+            .Where(e => e.Status == status && e.CreatedAt < cutoff), limit).ConfigureAwait(false);
     }
 
     public async Task<List<ImageUploadRecordModel>> GetByStatusAsync(int status, int limit)
     {
-        var entities = await _dbContext.Set<ImageUploadRecordEntity>()
-            .Where(e => e.Status == status)
+        return await ReadByStatusAsync(_dbContext.Set<ImageUploadRecordEntity>()
+            .Where(e => e.Status == status), limit).ConfigureAwait(false);
+    }
+
+    // One read path for the status-scoped batches: same ordering, same limit and same mapping.
+    private async Task<List<ImageUploadRecordModel>> ReadByStatusAsync(IQueryable<ImageUploadRecordEntity> query, int limit)
+    {
+        var entities = await query
             .OrderBy(e => e.CreatedAt)
             .Take(limit)
             .ToListAsync().ConfigureAwait(false);
