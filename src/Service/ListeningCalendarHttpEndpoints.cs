@@ -9,13 +9,24 @@ namespace Ruoyu.Study.Student.Service;
 
 public static class ListeningCalendarHttpEndpoints
 {
+    // Request limits: a listening-pass report is a small fixed shape and the day list is paged.
+    private const int MaxReportBodyBytes = 4096;
+    private const int MinCalendarYear = 1970;
+    private const int MaxCalendarYear = 9998;
+    private const int DefaultPage = 1;
+    private const int MinPage = 1;
+    private const int MaxPage = 100000;
+    private const int DefaultPageSize = 50;
+    private const int MinPageSize = 1;
+    private const int MaxPageSize = 100;
+
     private static readonly JsonSerializerOptions ReportOptions = new(JsonSerializerDefaults.Web) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     public static IEndpointRouteBuilder MapListeningCalendar(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/textbook-audio");
         group.MapPut("/listening-passes/{id}", async (string id, HttpContext context, ListeningCalendarService service, CancellationToken ct) =>
         {
-            if (!Guid.TryParseExact(id, "D", out var session) || session == Guid.Empty || !Student(context, out var student) || context.Request.ContentLength > 4096) return Error(400);
+            if (!Guid.TryParseExact(id, "D", out var session) || session == Guid.Empty || !Student(context, out var student) || context.Request.ContentLength > MaxReportBodyBytes) return Error(400);
             ListeningPassReport? report;
             try { report = await context.Request.ReadFromJsonAsync<ListeningPassReport>(ReportOptions, ct); } catch (JsonException) { return Error(400); }
             if (report is null || !report.IsValid) return Error(400);
@@ -28,13 +39,13 @@ public static class ListeningCalendarHttpEndpoints
             var today = LearningDay.Today(clock);
             var month = new DateOnly(today.Year, today.Month, 1);
             if (context.Request.Query.TryGetValue("month", out var values) && (values.Count != 1 || !DateOnly.TryParseExact(values[0] + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out month))) return Error(400);
-            if (month.Year is < 1970 or > 9998) return Error(400);
+            if (month.Year is < MinCalendarYear or > MaxCalendarYear) return Error(400);
             try { return Results.Ok(new { success = true, data = await service.CalendarAsync(student, month, ct) }); } catch (TextbookAudioException e) { return Error(e.Status); }
         });
         group.MapGet("/listening-days/{date}", async (string date, HttpContext context, ListeningCalendarService service, CancellationToken ct) =>
         {
-            if (!Student(context, out var student) || !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) || day.Year is < 1970 or > 9998
-                || !Integer(context, "page", 1, 1, 100000, out var page) || !Integer(context, "pageSize", 50, 1, 100, out var size)) return Error(400);
+            if (!Student(context, out var student) || !DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) || day.Year is < MinCalendarYear or > MaxCalendarYear
+                || !Integer(context, "page", DefaultPage, MinPage, MaxPage, out var page) || !Integer(context, "pageSize", DefaultPageSize, MinPageSize, MaxPageSize, out var size)) return Error(400);
             try { return Results.Ok(new { success = true, data = await service.DetailsAsync(student, day, page, size, ct) }); } catch (TextbookAudioException e) { return Error(e.Status); }
         });
         return app;

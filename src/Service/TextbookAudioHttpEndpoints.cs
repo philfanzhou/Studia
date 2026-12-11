@@ -13,7 +13,12 @@ namespace Ruoyu.Study.Student.Service;
 public static partial class TextbookAudioHttpEndpoints
 {
     // A 50-level structure tree nests beyond the default serializer depth of 64.
-    private static readonly JsonSerializerOptions ResponseJsonOptions = new(JsonSerializerDefaults.Web) { MaxDepth = 256 };
+    private const int MaxJsonDepth = 256;
+    private const int MaxRangeHeaderLength = 64;
+    private const int JsonTimeoutSeconds = 5;
+    private const int ContentTimeoutSeconds = 40;
+
+    private static readonly JsonSerializerOptions ResponseJsonOptions = new(JsonSerializerDefaults.Web) { MaxDepth = MaxJsonDepth };
     private static readonly JsonSerializerOptions ReportJsonOptions = new(JsonSerializerDefaults.Web)
     { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict };
 
@@ -21,10 +26,10 @@ public static partial class TextbookAudioHttpEndpoints
     public static IServiceCollection AddTextbookAudio(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<DocthecaOptions>(configuration.GetSection(DocthecaOptions.SectionName));
-        services.AddHttpClient(DocthecaClient.JsonClient, client => client.Timeout = TimeSpan.FromSeconds(5))
+        services.AddHttpClient(DocthecaClient.JsonClient, client => client.Timeout = TimeSpan.FromSeconds(JsonTimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false });
         // Byte requests carry the playback token in the query, so this client has no request logging.
-        services.AddHttpClient(DocthecaClient.ContentClient, client => client.Timeout = TimeSpan.FromSeconds(40))
+        services.AddHttpClient(DocthecaClient.ContentClient, client => client.Timeout = TimeSpan.FromSeconds(ContentTimeoutSeconds))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false })
             .RemoveAllLoggers();
         services.AddSingleton<DocthecaClient>();
@@ -132,7 +137,7 @@ public static partial class TextbookAudioHttpEndpoints
 
     // Forward one well-formed single byte range; anything else is ignored and yields the full representation.
     private static string? Range(HttpRequest request) => request.Headers.Range is { Count: 1 } values
-        && values[0] is { Length: <= 64 } value && SingleRange().IsMatch(value) ? value : null;
+        && values[0] is { Length: <= MaxRangeHeaderLength } value && SingleRange().IsMatch(value) ? value : null;
 
     private static bool TryIds(string[] values, out Guid[] ids)
     {
