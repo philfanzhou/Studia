@@ -14,6 +14,8 @@ public static class LoginQuoteHttpEndpoints
 {
     public const int MaxBatch = 50;
 
+    private const int DefaultGenerateCount = 10;
+
     public sealed record AddRequest(IReadOnlyList<string?>? Texts, string? Source);
     public sealed record UpdateRequest(bool? Enabled);
     public sealed record GenerateRequest(int? Count, string? Theme);
@@ -51,7 +53,7 @@ public static class LoginQuoteHttpEndpoints
         // Candidates only: nothing is stored until an administrator adds the ones they pick.
         group.MapPost("/generate", async (GenerateRequest request, LoginQuoteGenerator generator, ILoginQuoteRepository quotes, CancellationToken ct) =>
         {
-            var count = request.Count ?? 10;
+            var count = request.Count ?? DefaultGenerateCount;
             if (count is < 1 or > LoginQuoteGenerator.MaxCount) return StudentHttpResponse.BadRequest($"count must be 1 to {LoginQuoteGenerator.MaxCount}");
             if (request.Theme?.Length > LoginQuoteGenerator.MaxThemeLength) return StudentHttpResponse.BadRequest("theme is too long");
             try

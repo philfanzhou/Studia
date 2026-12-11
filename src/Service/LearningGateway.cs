@@ -8,6 +8,8 @@ namespace Ruoyu.Study.Student.Service;
 
 public static class LearningGateway
 {
+    private const int MaxRosterStudentIds = 100;
+
     public static void AddLearningGateway(this IServiceCollection services, string? connection) =>
         LearningProvider.Register(services, connection);
 
@@ -69,9 +71,9 @@ public static class LearningGateway
 
     private static async Task ForwardRosterAsync(HttpContext context, RosterRequest request)
     {
-        if (request.StudentIds is not { Length: >= 1 and <= 100 } ids || ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length)
+        if (request.StudentIds is not { Length: >= 1 and <= MaxRosterStudentIds } ids || ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length)
         {
-            await Results.BadRequest(new { success = false, code = "VOCAB_ROSTER_IDS_INVALID", message = "Send one to 100 unique, non-empty student ids." }).ExecuteAsync(context);
+            await Results.BadRequest(new { success = false, code = "VOCAB_ROSTER_IDS_INVALID", message = $"Send one to {MaxRosterStudentIds} unique, non-empty student ids." }).ExecuteAsync(context);
             return;
         }
         await ForwardAsync(context, ids);
