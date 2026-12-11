@@ -11,6 +11,20 @@ public static class VocabularyCatalogErrorCodes
 }
 
 /// <summary>
+/// The fixed vocabulary catalog error code and English descriptions shared by the catalog clients and
+/// the catalog endpoints. The descriptions never quote an upstream response body.
+/// </summary>
+internal static class VocabularyCatalogErrorTexts
+{
+    internal const string NotebookInvalidCode = "VOCAB_NOTEBOOK_INVALID";
+    internal const string BookNotFoundText = "The vocabulary book was not found.";
+    internal const string UnitNotFoundText = "The vocabulary unit was not found.";
+    internal const string BookDisabledText = "The vocabulary book is disabled.";
+    internal const string CatalogUnavailableText = "The vocabulary catalog is temporarily unavailable.";
+    internal const string NotebookInvalidText = "The notebook word or meaning is missing or too long.";
+}
+
+/// <summary>
 /// 词库访问错误。ErrorCode 为本服务固定错误码；Retryable 标记 5xx/429/超时/网络故障这类
 /// 暂时不可用。Message 为固定英文描述，不包含 Lexarbor 响应体内容。
 /// </summary>

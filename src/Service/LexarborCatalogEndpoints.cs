@@ -24,7 +24,7 @@ public static class LexarborCatalogEndpoints
     {
         var text = keyword?.Trim();
         if (text is null || text.Length is 0 or > 100)
-            return Error(400, "VOCAB_NOTEBOOK_INVALID", "The notebook word or meaning is missing or too long.");
+            return Error(400, VocabularyCatalogErrorTexts.NotebookInvalidCode, VocabularyCatalogErrorTexts.NotebookInvalidText);
         try
         {
             var items = await client.SearchAsync(text, ct);
@@ -68,7 +68,7 @@ public static class LexarborCatalogEndpoints
     }
 
     private static IResult CatalogError(LexarborCatalogException error) =>
-        Error(error.ErrorCode switch { BookNotFound => 404, BookDisabled => 422, "VOCAB_NOTEBOOK_INVALID" => 400, _ => 503 },
+        Error(error.ErrorCode switch { BookNotFound => 404, BookDisabled => 422, VocabularyCatalogErrorTexts.NotebookInvalidCode => 400, _ => 503 },
             error.ErrorCode, error.Message);
 
     private static IResult Error(int status, string code, string message) =>

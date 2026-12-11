@@ -145,13 +145,13 @@ public sealed class LexarborIntegrationClient
     {
         var data = await SendAsync<ItemList<VocabCatalogMeaning>>(HttpMethod.Get,
             "integration/vocabulary/search?keyword=" + Uri.EscapeDataString(keyword), null, cancellationToken).ConfigureAwait(false);
-        return data?.Items ?? throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, "The vocabulary catalog is temporarily unavailable.");
+        return data?.Items ?? throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, VocabularyCatalogErrorTexts.CatalogUnavailableText);
     }
 
     private async Task<T?> SendAsync<T>(HttpMethod method, string relativeUrl, object? body, CancellationToken cancellationToken)
         where T : class
     {
-        if (!_options.Enabled) throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, "The vocabulary catalog is temporarily unavailable.");
+        if (!_options.Enabled) throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, VocabularyCatalogErrorTexts.CatalogUnavailableText);
         using var request = Request(method, relativeUrl, body);
         using var response = await SendRawAsync(request, cancellationToken).ConfigureAwait(false);
         var status = (int)response.StatusCode;
@@ -165,12 +165,12 @@ public sealed class LexarborIntegrationClient
             catch (JsonException)
             {
             }
-            throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, "The vocabulary catalog is temporarily unavailable.");
+            throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, VocabularyCatalogErrorTexts.CatalogUnavailableText);
         }
 
-        if (status == 400) throw new LexarborCatalogException("VOCAB_NOTEBOOK_INVALID", false, "The notebook word or meaning is missing or too long.");
+        if (status == 400) throw new LexarborCatalogException(VocabularyCatalogErrorTexts.NotebookInvalidCode, false, VocabularyCatalogErrorTexts.NotebookInvalidText);
         _logger?.LogWarning("Lexarbor integration endpoint answered {Status}.", status);
-        throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, "The vocabulary catalog is temporarily unavailable.");
+        throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, VocabularyCatalogErrorTexts.CatalogUnavailableText);
     }
 
     private HttpRequestMessage Request(HttpMethod method, string relativeUrl, object? body)
@@ -189,12 +189,12 @@ public sealed class LexarborIntegrationClient
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             _logger?.LogWarning("Lexarbor integration request timed out.");
-            throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, "The vocabulary catalog is temporarily unavailable.");
+            throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, VocabularyCatalogErrorTexts.CatalogUnavailableText);
         }
         catch (HttpRequestException)
         {
             _logger?.LogWarning("Lexarbor integration request failed.");
-            throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, "The vocabulary catalog is temporarily unavailable.");
+            throw new LexarborCatalogException(VocabularyCatalogErrorCodes.CatalogUnavailable, true, VocabularyCatalogErrorTexts.CatalogUnavailableText);
         }
     }
 
