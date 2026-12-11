@@ -60,15 +60,13 @@ public sealed class DocthecaClient(IHttpClientFactory clients, IOptions<Doctheca
     /// <summary>The current tree, keeping only nodes with direct audio and their ancestors.</summary>
     public async Task<TextbookStructure> GetStructureAsync(Guid documentId, CancellationToken cancellationToken = default)
     {
-        var data = await GetAsync<DocthecaStructure>($"internal/v1/documents/{Id(documentId)}/structure", cancellationToken)
-            .ConfigureAwait(false);
-        if (data.DocumentFileId != documentId || data.Nodes is null) throw Unavailable();
-        return new(Id(documentId), Prune(data.Nodes));
+        var nodes = await ReadStructureNodesAsync(documentId, cancellationToken).ConfigureAwait(false);
+        return new(Id(documentId), Prune(nodes));
     }
 
     public async Task<TextbookNodeAudio> GetNodeAudioAsync(Guid nodeId, CancellationToken cancellationToken = default)
     {
-        var items = await ReadNodeAudioAsync(nodeId, cancellationToken).ConfigureAwait(false);
+        var items = await ReadNodeAudioTokensAsync(nodeId, cancellationToken).ConfigureAwait(false);
         return new(Id(nodeId), items.Select(x => new TextbookAudioItem(Id(x.Audio.Id), x.Audio.FileName!, x.Audio.ContentType!,
             x.Audio.SizeBytes)).ToArray());
     }
@@ -76,7 +74,7 @@ public sealed class DocthecaClient(IHttpClientFactory clients, IOptions<Doctheca
     /// <summary>A fresh playback link rewritten to the textbook content route; the Doctheca token is the capability.</summary>
     public async Task<TextbookPlayback> GetPlaybackAsync(Guid nodeId, Guid audioId, CancellationToken cancellationToken = default)
     {
-        var items = await ReadNodeAudioAsync(nodeId, cancellationToken).ConfigureAwait(false);
+        var items = await ReadNodeAudioTokensAsync(nodeId, cancellationToken).ConfigureAwait(false);
         foreach (var (audio, token) in items)
             if (audio.Id == audioId) return new(Id(audioId), ContentPath(nodeId, audioId) + "?token=" + token, audio.Playback!.ExpiresAt);
         throw new TextbookAudioException(404);
@@ -89,14 +87,12 @@ public sealed class DocthecaClient(IHttpClientFactory clients, IOptions<Doctheca
     public async Task<TextbookListeningSnapshot> GetListeningSnapshotAsync(Guid documentId, Guid scopeNodeId, Guid nodeId, Guid audioId,
         CancellationToken cancellationToken = default)
     {
-        var audio = await GetAsync<DocthecaNodeAudio>($"internal/v1/structure-nodes/{Id(nodeId)}/audio", cancellationToken).ConfigureAwait(false);
-        if (audio.NodeId != nodeId || audio.Items is null) throw Unavailable();
+        var audio = await ReadNodeAudioAsync(nodeId, cancellationToken).ConfigureAwait(false);
         if (audio.DocumentFileId != documentId) throw new TextbookAudioException(404);
-        var fileName = audio.Items.FirstOrDefault(item => item?.Id == audioId)?.FileName;
+        var fileName = audio.Items!.FirstOrDefault(item => item?.Id == audioId)?.FileName;
         if (string.IsNullOrWhiteSpace(fileName)) throw new TextbookAudioException(404);
-        var structure = await GetAsync<DocthecaStructure>($"internal/v1/documents/{Id(documentId)}/structure", cancellationToken).ConfigureAwait(false);
-        if (structure.DocumentFileId != documentId || structure.Nodes is null) throw Unavailable();
-        var chain = Chain(structure.Nodes, nodeId) ?? throw new TextbookAudioException(404);
+        var nodes = await ReadStructureNodesAsync(documentId, cancellationToken).ConfigureAwait(false);
+        var chain = Chain(nodes, nodeId) ?? throw new TextbookAudioException(404);
         var scope = chain.FirstOrDefault(node => node.Id == scopeNodeId) ?? throw new TextbookAudioException(404);
         var node = chain[^1];
         if (new[] { scope.Path, node.Path, node.LevelName }.Any(string.IsNullOrWhiteSpace)) throw Unavailable();
@@ -158,12 +154,18 @@ public sealed class DocthecaClient(IHttpClientFactory clients, IOptions<Doctheca
 
     public static bool IsAudioType(string? value) => value is not null && AudioTypes.Contains(value);
 
-    private async Task<(DocthecaAudio Audio, string Token)[]> ReadNodeAudioAsync(Guid nodeId, CancellationToken cancellationToken)
+    private async Task<DocthecaNodeAudio> ReadNodeAudioAsync(Guid nodeId, CancellationToken cancellationToken)
     {
-        var data = await GetAsync<DocthecaNodeAudio>($"internal/v1/structure-nodes/{Id(nodeId)}/audio", cancellationToken)
+        var audio = await GetAsync<DocthecaNodeAudio>($"internal/v1/structure-nodes/{Id(nodeId)}/audio", cancellationToken)
             .ConfigureAwait(false);
-        if (data.NodeId != nodeId || data.Items is null) throw Unavailable();
-        return data.Items.Select(item => item is { Playback: not null } && item.Id != Guid.Empty
+        if (audio.NodeId != nodeId || audio.Items is null) throw Unavailable();
+        return audio;
+    }
+
+    private async Task<(DocthecaAudio Audio, string Token)[]> ReadNodeAudioTokensAsync(Guid nodeId, CancellationToken cancellationToken)
+    {
+        var audio = await ReadNodeAudioAsync(nodeId, cancellationToken).ConfigureAwait(false);
+        return audio.Items!.Select(item => item is { Playback: not null } && item.Id != Guid.Empty
             && !string.IsNullOrWhiteSpace(item.FileName) && IsAudioType(item.ContentType) && item.SizeBytes > 0
             && Token(item.Playback.Url, nodeId, item.Id) is { } token ? (item, token) : throw Unavailable()).ToArray();
     }
@@ -177,6 +179,14 @@ public sealed class DocthecaClient(IHttpClientFactory clients, IOptions<Doctheca
                 StringComparison.OrdinalIgnoreCase)) return null;
         var parameters = url[(query + 1)..];
         return parameters.StartsWith("token=", StringComparison.Ordinal) && IsToken(parameters[6..]) ? parameters[6..] : null;
+    }
+
+    private async Task<List<DocthecaNode?>> ReadStructureNodesAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        var structure = await GetAsync<DocthecaStructure>($"internal/v1/documents/{Id(documentId)}/structure", cancellationToken)
+            .ConfigureAwait(false);
+        if (structure.DocumentFileId != documentId || structure.Nodes is null) throw Unavailable();
+        return structure.Nodes;
     }
 
     private static TextbookNode[] Prune(List<DocthecaNode?> nodes)
