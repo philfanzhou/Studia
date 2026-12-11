@@ -39,16 +39,7 @@ public class ImageFingerprintRepository : IImageFingerprintRepository
             .Where(f => hashes.Contains(f.Hash) && f.StudentId == studentId)
             .ToListAsync().ConfigureAwait(false);
 
-        return entities.Select(e => new ImageFingerprintModel
-        {
-            Id = e.Id,
-            Hash = e.Hash,
-            StudentId = e.StudentId,
-            UploadRecordId = e.UploadRecordId,
-            ImageIndex = e.ImageIndex,
-            OssPath = e.OssPath,
-            CreatedAt = e.CreatedAt
-        }).ToList();
+        return entities.Select(ToModel).ToList();
     }
 
     public async Task RemoveByUploadRecordIdAsync(Guid uploadRecordId)
@@ -99,16 +90,7 @@ public class ImageFingerprintRepository : IImageFingerprintRepository
             .Take(batchSize)
             .ToListAsync().ConfigureAwait(false);
 
-        return entities.Select(e => new ImageFingerprintModel
-        {
-            Id = e.Id,
-            Hash = e.Hash,
-            StudentId = e.StudentId,
-            UploadRecordId = e.UploadRecordId,
-            ImageIndex = e.ImageIndex,
-            OssPath = e.OssPath,
-            CreatedAt = e.CreatedAt
-        }).ToList();
+        return entities.Select(ToModel).ToList();
     }
 
     public async Task UpdateOssPathAsync(string oldPath, string newPath)
@@ -141,16 +123,7 @@ public class ImageFingerprintRepository : IImageFingerprintRepository
 
         return entities
             .Where(e => Guid.TryParse(e.Hash, out _))
-            .Select(e => new ImageFingerprintModel
-            {
-                Id = e.Id,
-                Hash = e.Hash,
-                StudentId = e.StudentId,
-                UploadRecordId = e.UploadRecordId,
-                ImageIndex = e.ImageIndex,
-                OssPath = e.OssPath,
-                CreatedAt = e.CreatedAt
-            }).ToList();
+            .Select(ToModel).ToList();
     }
 
     public async Task UpdateHashAsync(Guid id, string hash)
@@ -172,4 +145,16 @@ public class ImageFingerprintRepository : IImageFingerprintRepository
             _dbContext.Set<ImageFingerprintEntity>().Remove(entity);
         }
     }
+
+    // Every read path returns the same fingerprint fields.
+    private static ImageFingerprintModel ToModel(ImageFingerprintEntity entity) => new()
+    {
+        Id = entity.Id,
+        Hash = entity.Hash,
+        StudentId = entity.StudentId,
+        UploadRecordId = entity.UploadRecordId,
+        ImageIndex = entity.ImageIndex,
+        OssPath = entity.OssPath,
+        CreatedAt = entity.CreatedAt
+    };
 }
