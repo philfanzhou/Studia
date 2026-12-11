@@ -8,6 +8,6 @@ public sealed record ListeningPassReport(
     [property: JsonRequired] long ListenedMs, [property: JsonRequired] long CoveredMs,
     [property: JsonRequired] long DurationMs, [property: JsonRequired] bool Completed)
 {
-    public bool IsValid => new[] { VisitId, DocumentId, ScopeNodeId, NodeId, AudioId }.All(id => id != Guid.Empty)
-        && DurationMs is > 0 and <= 86400000 && ListenedMs >= 0 && ListenedMs <= DurationMs && CoveredMs >= 0 && CoveredMs <= ListenedMs;
+    public bool IsValid => ListeningReportValidation.HasAllIds(VisitId, DocumentId, ScopeNodeId, NodeId, AudioId)
+        && DurationMs is > 0 and <= ListeningReportValidation.MaxDayMs && ListenedMs >= 0 && ListenedMs <= DurationMs && CoveredMs >= 0 && CoveredMs <= ListenedMs;
 }

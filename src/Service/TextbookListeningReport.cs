@@ -14,8 +14,6 @@ public sealed record TextbookListeningReport(
     [property: JsonRequired] long? DurationMs,
     [property: JsonRequired] bool Completed)
 {
-    private const long Day = 24L * 60 * 60 * 1000;
-
-    public bool IsValid => new[] { VisitId, DocumentId, ScopeNodeId, NodeId, AudioId }.All(id => id != Guid.Empty)
-        && ListenedMs is >= 0 and <= Day && MaxPositionMs is >= 0 and <= Day && DurationMs is null or (> 0 and <= Day);
+    public bool IsValid => ListeningReportValidation.HasAllIds(VisitId, DocumentId, ScopeNodeId, NodeId, AudioId)
+        && ListenedMs is >= 0 and <= ListeningReportValidation.MaxDayMs && MaxPositionMs is >= 0 and <= ListeningReportValidation.MaxDayMs && DurationMs is null or (> 0 and <= ListeningReportValidation.MaxDayMs);
 }
