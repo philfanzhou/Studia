@@ -6,6 +6,8 @@
 
 ## 表清单
 
+- [Analysis archive schema and retention](../modules/AnalysisArchive.md#persistence-and-verification)
+
 | 表名 | 说明 | 详细文档 |
 |------|------|----------|
 | student_profile | 学生档案 | [tables/student_profile.md](./tables/student_profile.md) |

@@ -164,6 +164,7 @@ app.MapSharedOriginalEndpoints();
 app.MapOssHttpEndpoints();
 app.MapTextbookAudioHttpEndpoints();
 app.MapListeningCalendar();
+app.MapAnalysisArchive();
 app.MapLoginQuoteHttpEndpoints();
 app.MapLexarborCatalog();
 app.MapLearningGateway();

@@ -1,5 +1,7 @@
 # ruoyu.student 跨服务数据归属
 
+Studia owns [analysis reports and revisions](../modules/AnalysisArchive.md), including their materials. Evidence links leave the original learning records with their source systems.
+
 ## 目的
 
 本文件回答一个问题：哪些数据归 `ruoyu.student` 主责，哪些只是引用，哪些明确归别的服务。

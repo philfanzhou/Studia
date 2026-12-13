@@ -4,6 +4,7 @@
 
 | 迁移名称 | 日期 | 说明 |
 |----------|------|------|
+| AddAnalysisArchive | 2026-12-13 | Adds the [analysis archive](../modules/AnalysisArchive.md) schema for reports, revisions and materials. No historical backfill. |
 | RetireMistakeSourceIntegration | 2026-11-30 | Drops the retired Mistake source integration schema (snapshots, handoff receipts, returned operations, removal tombstones, their guards and the scan fence). Refuses while any of those tables holds a row; Down recreates the empty schema. See [Mistake source integration removal](#mistake-source-integration-removal). |
 | AddSharedOriginal | 2026-11-30 | Creates `shared_original` (unique student and server hash) and `original_hold` (one reference per image, holder kind and owner ID). No changes to historical upload records or fingerprints; no backfill. Startup and migrations use the same SQL; Down refuses once any original has been registered. See [shared original intake](../modules/ImageUpload/ImageUploadSubmit.md#shared-original-intake). |
 | InitialCreate | 2026-05-01 | 创建 student_profile, student_user_mapping, student_open_subjects 表 |
