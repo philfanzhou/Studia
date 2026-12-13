@@ -1,5 +1,7 @@
 # 数据库文档
 
+The [exercise homework mapping](../modules/AnalysisArchive.md#exercise-homework) stores reservation and confirmation state separately from immutable report versions.
+
 本目录是 `ruoyu.student` 数据库的统一事实源。
 
 所有表结构、索引、约束和实体关系以本目录文档为准。模块文档不再重复维护完整表结构，只保留数据库依赖说明和引用链接。

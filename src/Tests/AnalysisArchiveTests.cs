@@ -46,7 +46,9 @@ public sealed class AnalysisArchiveTests
             reason = "Initial analysis",
             body = new { title = "Report", summary = "Focus", scope = "Samples", evidence = new { item = new { text = "restricted" } },
                 findings = new[] { new { title = "Review", assessment = "Hypothesis", evidence = new[] { "item" }, nextQuestion = "What changes?" } } },
-            files = new[] { file, file with { name = "key.pdf", purpose = "answer", audience = "teacher" } }
+            files = new[] { file, file with { name = "key.pdf", purpose = "answer", audience = "teacher" },
+                file with { name = "worksheet.pdf", purpose = "exercise" },
+                file with { name = "restricted.pdf", purpose = "exercise", audience = "teacher" } }
         };
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, input with { files = new[] { file with { sha256 = "broken" } } })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, input with { subject = 3 })).StatusCode);
@@ -81,6 +83,10 @@ public sealed class AnalysisArchiveTests
         (await client.PostAsJsonAsync(path, next)).EnsureSuccessStatusCode();
         var key = detail.GetProperty("files")[0].GetProperty("id").GetGuid();
         var download = $"{revisions}/1/files/{key}";
+        var exercise = detail.GetProperty("files").EnumerateArray()
+            .Single(f => f.GetProperty("name").GetString() == "worksheet.pdf").GetProperty("id").GetGuid();
+        var link = $"{revisions}/1/files/{exercise}/homework?subject=2";
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync(link, null)).StatusCode);
         client.DefaultRequestHeaders.Add("X-Archive-Audience", "student");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
         client.DefaultRequestHeaders.Remove("X-Archive-Audience");
@@ -88,15 +94,36 @@ public sealed class AnalysisArchiveTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download + "?subject=3")).StatusCode);
         Assert.Equal(pdf, await client.GetByteArrayAsync(download + "?subject=2"));
+        foreach (var f in detail.GetProperty("files").EnumerateArray().Where(f => f.GetProperty("id").GetGuid() != exercise))
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync(
+                $"{revisions}/1/files/{f.GetProperty("id").GetGuid()}/homework?subject=2", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync(link.Replace("subject=2", "subject=3"), null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync($"{revisions}/2/files/{exercise}/homework?subject=2", null)).StatusCode);
+        var attempts = await Task.WhenAll(client.PutAsync(link, null), client.PutAsync(link, null));
+        var reserve = await attempts[0].EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
+        var homework = reserve.GetProperty("homeworkId").GetGuid();
+        Assert.False(reserve.GetProperty("confirmed").GetBoolean());
+        Assert.Equal(homework, (await attempts[1].EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("homeworkId").GetGuid());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync(link + "&confirm=" + Guid.NewGuid(), null)).StatusCode);
+        var pending = await client.GetStringAsync(revisions + "/1?subject=2");
+        Assert.Contains("\"publicationPending\":true", pending);
+        Assert.DoesNotContain(homework.ToString(), pending);
+        (await client.PutAsync(link + "&confirm=" + homework, null)).EnsureSuccessStatusCode();
+        (await client.PutAsync(link + "&confirm=" + homework, null)).EnsureSuccessStatusCode();
         client.DefaultRequestHeaders.Authorization = new("Bearer", portal);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, input)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(download)).StatusCode);
         var visible = await client.GetStringAsync(revisions + "/1");
         Assert.DoesNotContain("restricted", visible);
         Assert.DoesNotContain("key.pdf", visible);
+        Assert.Contains(homework.ToString(), visible);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync(link, null)).StatusCode);
+        Assert.DoesNotContain(homework.ToString(), await client.GetStringAsync(revisions + "/2"));
         Assert.Contains("What changes?", visible);
         Assert.Equal(pdf, await client.GetByteArrayAsync($"{revisions}/1/files/{detail.GetProperty("files")[1].GetProperty("id").GetGuid()}"));
         client.DefaultRequestHeaders.Authorization = new("Bearer", tool);
+        Assert.Contains(homework.ToString(), await client.GetStringAsync(revisions + "/1"));
         config[prefix + "ExpiresAt"] = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O");
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
     }

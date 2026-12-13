@@ -27,6 +27,7 @@ internal static class AnalysisArchiveEndpoints
         group.MapGet("", List);
         group.MapGet("/{id:guid}/revisions/{version:int}", Detail);
         group.MapGet("/{id:guid}/revisions/{version:int}/files/{file:guid}", Detail);
+        group.MapPut("/{id:guid}/revisions/{version:int}/files/{file:guid}/homework", LinkExerciseAsync);
         group.MapPost("", Write).WithMetadata(new RequestSizeLimitAttribute(20 * 1024 * 1024));
         group.MapPost("/{id:guid}/revisions", Write).WithMetadata(new RequestSizeLimitAttribute(20 * 1024 * 1024));
     }
@@ -55,7 +56,11 @@ internal static class AnalysisArchiveEndpoints
             return ValueTask.FromResult<object?>(Results.Unauthorized());
 
         Access? access = null;
-        if (grants.Length == 1)
+        if (HttpMethods.IsPut(http.Request.Method))
+        {
+            if (teacherKey && subject.HasValue) access = new("teacher", subject);
+        }
+        else if (grants.Length == 1)
         {
             var g = grants[0];
             if (Guid.TryParse(g["StudentId"], out var studentId) && studentId == Guid.Parse(http.Request.RouteValues["student"]!.ToString()!)
@@ -81,6 +86,14 @@ internal static class AnalysisArchiveEndpoints
         var reports = await new AnalysisArchiveStore(db).ListAsync(student, Scope(http).Subject,
             string.IsNullOrWhiteSpace(term) ? null : term, page ?? 1, ct);
         return Results.Ok(new { studentId = student, items = reports.Take(20), hasMore = reports.Count > 20 });
+    }
+
+    private static async Task<IResult> LinkExerciseAsync(HttpContext http, StudentDbContext db, Guid student,
+        Guid id, int version, Guid file, Guid? confirm, CancellationToken ct)
+    {
+        if (Scope(http) is not { Audience: "teacher", Subject: int subject }) return Results.StatusCode(403);
+        var link = await new AnalysisArchiveStore(db).LinkExerciseAsync(student, subject, id, version, file, confirm, ct);
+        return link == null ? Results.NotFound() : Results.Ok(link);
     }
 
     private static async Task<IResult> Detail(HttpContext http, StudentDbContext db, Guid student, Guid id,

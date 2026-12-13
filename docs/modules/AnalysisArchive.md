@@ -26,6 +26,16 @@ Paths below are relative to `/api/students/{studentId}/analysis-reports`. JSON r
 | POST collection | Create a report. Return id, revision and request digest |
 | POST `/{id}/revisions` | Append a complete snapshot with the current expectedRevision. Term, subject, analysisDate and previous report reference are immutable |
 
+## Exercise homework
+
+The teacher portal may call `PUT /{id}/revisions/{number}/files/{fileId}/homework?subject={subject}` under the same collection root. This is the teacher key's only mutation. Each call verifies the learner, subject, report, revision and file. The file must be a student-visible exercise. Student and tool keys cannot call this endpoint. Invalid targets return 404.
+
+The first call reserves a random homework UUID. Concurrent calls and retries return the same homeworkId, confirmed flag and name. The portal checks Exercita for an existing assignment at that ID before creating ordinary homework. After verifying the creation receipt or recovering the matching saved assignment, repeat the PUT with `&confirm={homeworkId}`. A mismatched or missing reservation cannot be confirmed. Confirmation is idempotent.
+
+On detail reads, a file exposes homeworkId only after confirmation. Teachers can see publicationPending while a reservation awaits reconciliation. Use the confirmed ID with separately authorized homework access to retrieve current answers, annotations and feedback. A link grants no access and does not prove that an assignment still exists or that a learner submitted it. Editing or adding a report revision leaves earlier links intact.
+
+The `analysis_archive.exercise_homework` table is keyed by attachment_id with a unique homework_id and a confirmed flag. An attachment deletion cascades to its link. Include the table in archive backups. The migration refuses downgrade while any link exists.
+
 ## External authoring
 
 Set STUDIA_ARCHIVE_URL to the trusted HTTPS origin and STUDIA_ARCHIVE_KEY to the scoped tool secret. Plain HTTP is allowed by the CLI for loopback tests only. Use a protected directory. Example report.json with synthetic data:
