@@ -8,7 +8,9 @@ public sealed record ReportEntry(Guid Id, int Subject, string Term, DateOnly Ana
 public sealed record ReportVersion(int Revision, DateTime SavedAt, string Reason);
 public sealed record ReportContent(Guid Id, int Subject, string Term, DateOnly AnalysisDate, int Revision,
     string Body, string Author, string Digest, Guid? PreviousReport, int? PreviousRevision);
-public sealed record FileEntry(Guid Id, string Name, string Purpose, string Audience, string Sha256);
+public sealed record FileEntry(Guid Id, string Name, string Purpose, string Audience, string Sha256,
+    Guid? HomeworkId, bool PublicationPending);
+public sealed record ExerciseHomework(Guid HomeworkId, bool Confirmed, string Name);
 public sealed record RevisionReceipt(Guid Id, int Revision, string Digest);
 public sealed record ReportWrite(Guid Student, Guid? Id, int Subject, string Term, DateOnly Date,
     Guid? Previous, int? PreviousNumber, int Expected, Guid Request, string Author, string Digest, string Reason, JsonElement Body);
@@ -46,11 +48,50 @@ public sealed class AnalysisArchiveStore(StudentDbContext db)
 
     public Task<List<FileEntry>> FilesAsync(Guid id, int version, string audience, CancellationToken ct) =>
         db.Database.SqlQuery<FileEntry>($"""
-            SELECT id AS "Id",name AS "Name",purpose AS "Purpose",audience AS "Audience",sha256 AS "Sha256"
-            FROM analysis_archive.attachment WHERE report_id={id} AND revision={version}
+            SELECT id AS "Id",name AS "Name",purpose AS "Purpose",audience AS "Audience",sha256 AS "Sha256",
+                CASE WHEN h.confirmed THEN h.homework_id END AS "HomeworkId",
+                ({audience}='teacher' AND h.confirmed IS FALSE) AS "PublicationPending"
+            FROM analysis_archive.attachment a
+            LEFT JOIN analysis_archive.exercise_homework h ON h.attachment_id=a.id
+            WHERE report_id={id} AND revision={version}
                 AND ({audience}='private' OR audience='student' OR audience={audience})
             ORDER BY name
             """).ToListAsync(ct);
+
+    public async Task<ExerciseHomework?> LinkExerciseAsync(Guid student, int subject, Guid report, int version,
+        Guid file, Guid? confirm, CancellationToken ct)
+    {
+        // An attachment belongs to one immutable revision. Competing requests reuse its first reservation.
+        var valid = await db.Database.SqlQuery<string>($"""
+            SELECT a.name AS "Value" FROM analysis_archive.attachment a
+            JOIN analysis_archive.report r ON r.id=a.report_id
+            WHERE a.id={file} AND a.report_id={report} AND a.revision={version}
+                AND a.purpose='exercise' AND a.audience='student'
+                AND r.student_id={student} AND r.subject={subject}
+            """).SingleOrDefaultAsync(ct);
+        if (valid == null) return null;
+
+        if (confirm is Guid homework)
+        {
+            var matched = await db.Database.ExecuteSqlAsync($"""
+                UPDATE analysis_archive.exercise_homework SET confirmed=true
+                WHERE attachment_id={file} AND homework_id={homework}
+                """, ct);
+            if (matched == 0) return null;
+        }
+        else
+        {
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO analysis_archive.exercise_homework (attachment_id,homework_id)
+                VALUES ({file},{Guid.NewGuid()}) ON CONFLICT (attachment_id) DO NOTHING
+                """, ct);
+        }
+        return await db.Database.SqlQuery<ExerciseHomework>($"""
+            SELECT h.homework_id AS "HomeworkId",h.confirmed AS "Confirmed",a.name AS "Name"
+            FROM analysis_archive.exercise_homework h
+            JOIN analysis_archive.attachment a ON a.id=h.attachment_id WHERE h.attachment_id={file}
+            """).SingleOrDefaultAsync(ct);
+    }
 
     public Task<byte[]?> DownloadAsync(Guid id, int version, Guid file, CancellationToken ct) =>
         db.Database.SqlQuery<byte[]>($"""

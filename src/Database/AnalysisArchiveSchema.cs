@@ -2,6 +2,14 @@ namespace Ruoyu.Study.Student.Database;
 
 internal static class AnalysisArchiveSchema
 {
+    internal const string ExerciseHomework = """
+        CREATE TABLE IF NOT EXISTS analysis_archive.exercise_homework (
+            attachment_id uuid PRIMARY KEY REFERENCES analysis_archive.attachment(id) ON DELETE CASCADE,
+            homework_id uuid NOT NULL UNIQUE,
+            confirmed boolean NOT NULL DEFAULT false
+        );
+        """;
+
     internal const string Sql = """
         CREATE SCHEMA IF NOT EXISTS analysis_archive;
         CREATE TABLE IF NOT EXISTS analysis_archive.report (
