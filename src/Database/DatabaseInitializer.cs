@@ -35,6 +35,7 @@ public static class DatabaseInitializer
             await context.Database.ExecuteSqlRawAsync(ListeningCalendarSchema.Sql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(LegacyListeningCalendarSchema.Sql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(LoginQuoteSchema.Sql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(AnalysisArchiveSchema.Sql, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         finally

@@ -1,5 +1,7 @@
 # 部署与运维
 
+- [Analysis archive credentials and scopes](../modules/AnalysisArchive.md#access)
+
 ## 构建与部署
 
 - Dockerfile：`src/Host/Dockerfile`

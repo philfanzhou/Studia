@@ -1,5 +1,11 @@
 # Learner
 
+## Learning analysis archive
+
+**Analysis Report**: A dated assessment of one learner in one subject with its evidence and suggested direction. The underlying homework, exam, mistake and tutoring records retain their own owners.
+
+**Report Revision**: A preserved version of an assessment with the reason for change and the materials for that version. A later assessment can cite it without replacing it.
+
 Learner 定义学生身份、学习范围和学生侧学习图片采集。它不拥有认证账户、错题或作业生命周期。
 
 ## Language
