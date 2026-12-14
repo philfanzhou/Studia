@@ -14,11 +14,29 @@ namespace Ruoyu.Study.Student.Service;
 internal static class AnalysisArchiveEndpoints
 {
     private sealed record Access(string Audience, int? Subject, string? Author = null);
+
+    // Credential, request-shape and paging bounds used by the filter and the handlers below.
+    private const string BearerPrefix = "Bearer ";
+    private const int BearerPrefixLength = 7;
+    private const int MaxJsonDepth = 32;
+    private const int MaxRequestBytes = 20 * 1024 * 1024;
+    private const int MinKeyLength = 32;
+    private const int MaxKeyLength = 4096;
+    private const int MinAuthorizationLength = BearerPrefixLength + MinKeyLength;
+    private const int MaxAuthorizationLength = BearerPrefixLength + MaxKeyLength;
+    private const int MinSubject = 1;
+    private const int MaxSubject = 9;
+    private const int DefaultPage = 1;
+    private const int MinPage = 1;
+    private const int MaxPage = 100000;
+    private const int MaxTermLength = 64;
+    private const int PageSize = 20;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         AllowDuplicateProperties = false,
         PropertyNameCaseInsensitive = false,
-        MaxDepth = 32
+        MaxDepth = MaxJsonDepth
     };
 
     internal static void MapAnalysisArchive(this IEndpointRouteBuilder app)
@@ -28,8 +46,8 @@ internal static class AnalysisArchiveEndpoints
         group.MapGet("/{id:guid}/revisions/{version:int}", Detail);
         group.MapGet("/{id:guid}/revisions/{version:int}/files/{file:guid}", Detail);
         group.MapPut("/{id:guid}/revisions/{version:int}/files/{file:guid}/homework", LinkExerciseAsync);
-        group.MapPost("", Write).WithMetadata(new RequestSizeLimitAttribute(20 * 1024 * 1024));
-        group.MapPost("/{id:guid}/revisions", Write).WithMetadata(new RequestSizeLimitAttribute(20 * 1024 * 1024));
+        group.MapPost("", Write).WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
+        group.MapPost("/{id:guid}/revisions", Write).WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
     }
 
     private static ValueTask<object?> Authorize(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
@@ -39,16 +57,16 @@ internal static class AnalysisArchiveEndpoints
         http.Response.Headers["X-Content-Type-Options"] = "nosniff";
         var config = http.RequestServices.GetRequiredService<IConfiguration>().GetSection("AnalysisArchive");
         var bearer = http.Request.Headers.Authorization;
-        if (bearer.Count != 1 || bearer[0] is not { Length: >= 39 and <= 4103 } header ||
-            !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        if (bearer.Count != 1 || bearer[0] is not { Length: >= MinAuthorizationLength and <= MaxAuthorizationLength } header ||
+            !header.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
             return ValueTask.FromResult<object?>(Results.Unauthorized());
 
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(header[7..]));
-        bool Matches(string? key) => key is { Length: >= 32 and <= 4096 } && key.All(c => c is >= '!' and <= '~') &&
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(header[BearerPrefixLength..]));
+        bool Matches(string? key) => key is { Length: >= MinKeyLength and <= MaxKeyLength } && key.All(c => c is >= '!' and <= '~') &&
             CryptographicOperations.FixedTimeEquals(hash, SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
         var raw = http.Request.Query["subject"];
-        int? subject = raw.Count == 1 && int.TryParse(raw[0], out var n) && n is >= 1 and <= 9 ? n : null;
+        int? subject = raw.Count == 1 && int.TryParse(raw[0], out var n) && n is >= MinSubject and <= MaxSubject ? n : null;
         var studentKey = Matches(config["StudentPortalKey"]);
         var teacherKey = Matches(config["TeacherPortalKey"]);
         var grants = config.GetSection("Tools").GetChildren().Where(g => Matches(g["Key"])).ToArray();
@@ -64,7 +82,7 @@ internal static class AnalysisArchiveEndpoints
         {
             var g = grants[0];
             if (Guid.TryParse(g["StudentId"], out var studentId) && studentId == Guid.Parse(http.Request.RouteValues["student"]!.ToString()!)
-                && int.TryParse(g["Subject"], out var allowed) && allowed is >= 1 and <= 9
+                && int.TryParse(g["Subject"], out var allowed) && allowed is >= MinSubject and <= MaxSubject
                 && (raw.Count == 0 || allowed == subject) && DateTimeOffset.TryParse(g["ExpiresAt"], out var until)
                 && until > DateTimeOffset.UtcNow && !string.IsNullOrWhiteSpace(g["Author"])
                 && (HttpMethods.IsGet(http.Request.Method) || g.GetValue<bool>("Write")))
@@ -82,10 +100,10 @@ internal static class AnalysisArchiveEndpoints
 
     private static async Task<IResult> List(HttpContext http, StudentDbContext db, Guid student, int? page, string? term, CancellationToken ct)
     {
-        if (page is < 1 or > 100000 || term?.Length > 64) return Results.BadRequest();
+        if (page is < MinPage or > MaxPage || term?.Length > MaxTermLength) return Results.BadRequest();
         var reports = await new AnalysisArchiveStore(db).ListAsync(student, Scope(http).Subject,
-            string.IsNullOrWhiteSpace(term) ? null : term, page ?? 1, ct);
-        return Results.Ok(new { studentId = student, items = reports.Take(20), hasMore = reports.Count > 20 });
+            string.IsNullOrWhiteSpace(term) ? null : term, page ?? DefaultPage, ct);
+        return Results.Ok(new { studentId = student, items = reports.Take(PageSize), hasMore = reports.Count > PageSize });
     }
 
     private static async Task<IResult> LinkExerciseAsync(HttpContext http, StudentDbContext db, Guid student,
