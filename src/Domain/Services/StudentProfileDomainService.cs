@@ -37,13 +37,7 @@ public class StudentProfileDomainService
 
         await _repository.AddAsync(model).ConfigureAwait(false);
 
-        var mappings = userIds.Select(uid => new StudentUserMappingModel
-        {
-            StudentId = model.Id,
-            UserId = uid
-        }).ToList();
-
-        await _mappingRepository.AddRangeAsync(mappings).ConfigureAwait(false);
+        await _mappingRepository.AddRangeAsync(BuildMappings(model.Id, userIds)).ConfigureAwait(false);
         await _unitOfWork.SaveChangesAsync().ConfigureAwait(false);
         return model;
     }
@@ -63,13 +57,7 @@ public class StudentProfileDomainService
         {
             await _mappingRepository.DeleteByStudentIdAsync(id).ConfigureAwait(false);
 
-            var mappings = userIds.Select(uid => new StudentUserMappingModel
-            {
-                StudentId = id,
-                UserId = uid
-            }).ToList();
-
-            await _mappingRepository.AddRangeAsync(mappings).ConfigureAwait(false);
+            await _mappingRepository.AddRangeAsync(BuildMappings(id, userIds)).ConfigureAwait(false);
             exist.UserIds = userIds;
         }
 
@@ -82,8 +70,7 @@ public class StudentProfileDomainService
         var profile = await _repository.GetByIdAsync(id).ConfigureAwait(false);
         if (profile == null) return null;
 
-        var mappings = await _mappingRepository.GetByStudentIdAsync(id).ConfigureAwait(false);
-        profile.UserIds = mappings.Select(m => m.UserId).ToList();
+        profile.UserIds = await FindUserIdsAsync(id).ConfigureAwait(false);
         return profile;
     }
 
@@ -104,10 +91,22 @@ public class StudentProfileDomainService
 
         foreach (var item in items)
         {
-            var mappings = await _mappingRepository.GetByStudentIdAsync(item.Id).ConfigureAwait(false);
-            item.UserIds = mappings.Select(m => m.UserId).ToList();
+            item.UserIds = await FindUserIdsAsync(item.Id).ConfigureAwait(false);
         }
 
         return (items, totalCount);
+    }
+
+    private static List<StudentUserMappingModel> BuildMappings(Guid studentId, IEnumerable<string> userIds) =>
+        userIds.Select(uid => new StudentUserMappingModel
+        {
+            StudentId = studentId,
+            UserId = uid
+        }).ToList();
+
+    private async Task<List<string>> FindUserIdsAsync(Guid studentId)
+    {
+        var mappings = await _mappingRepository.GetByStudentIdAsync(studentId).ConfigureAwait(false);
+        return mappings.Select(m => m.UserId).ToList();
     }
 }
