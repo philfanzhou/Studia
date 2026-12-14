@@ -69,29 +69,24 @@ public class FingerprintCleanupWorker : BackgroundService
         var now = DateTimeOffset.UtcNow;
         var totalDeleted = 0;
 
-        totalDeleted += await CleanupByStatusAsync(
-            uploadRecordRepo, ossService, protection, unitOfWork,
-            (int)UploadStatus.Processing,
-            now.AddDays(-options.CompletedRetentionDays),
-            "Processing",
-            options.BatchSize,
-            cancellationToken).ConfigureAwait(false);
+        // Each status keeps its own retention window and log label.
+        var expiringStatuses = new (UploadStatus Status, int RetentionDays, string Label)[]
+        {
+            (UploadStatus.Processing, options.CompletedRetentionDays, "Processing"),
+            (UploadStatus.Returned, options.ReturnedRetentionDays, "Returned"),
+            (UploadStatus.Pending, options.StalePendingRetentionDays, "StalePending"),
+        };
 
-        totalDeleted += await CleanupByStatusAsync(
-            uploadRecordRepo, ossService, protection, unitOfWork,
-            (int)UploadStatus.Returned,
-            now.AddDays(-options.ReturnedRetentionDays),
-            "Returned",
-            options.BatchSize,
-            cancellationToken).ConfigureAwait(false);
-
-        totalDeleted += await CleanupByStatusAsync(
-            uploadRecordRepo, ossService, protection, unitOfWork,
-            (int)UploadStatus.Pending,
-            now.AddDays(-options.StalePendingRetentionDays),
-            "StalePending",
-            options.BatchSize,
-            cancellationToken).ConfigureAwait(false);
+        foreach (var (status, retentionDays, label) in expiringStatuses)
+        {
+            totalDeleted += await CleanupByStatusAsync(
+                uploadRecordRepo, ossService, protection, unitOfWork,
+                (int)status,
+                now.AddDays(-retentionDays),
+                label,
+                options.BatchSize,
+                cancellationToken).ConfigureAwait(false);
+        }
 
         // Reconcile orphaned fingerprints (upload_record_id IS NULL) — lazy-validate each
         // against OSS and either keep, update path, or delete as zombie.
