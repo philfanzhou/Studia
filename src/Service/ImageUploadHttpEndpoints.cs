@@ -44,8 +44,8 @@ public static partial class ImageUploadHttpEndpoints
         Guid recordId,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         var record = await imageUploadService.GetUploadRecordAsync(recordId, studentId).ConfigureAwait(false);
         if (record == null)
@@ -62,8 +62,8 @@ public static partial class ImageUploadHttpEndpoints
         [FromQuery] int? pageSize,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         var (items, totalCount) = await imageUploadService.GetUploadRecordsAsync(
             studentId,
@@ -89,8 +89,8 @@ public static partial class ImageUploadHttpEndpoints
         [FromQuery] bool? deleteOssFiles,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         var success = await imageUploadService.DeleteUploadRecordAsync(
             recordId, studentId, deleteOssFiles ?? true).ConfigureAwait(false);
@@ -108,8 +108,8 @@ public static partial class ImageUploadHttpEndpoints
         int index,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         if (index < 0)
             return StudentHttpResponse.BadRequest("Image index must be non-negative");
@@ -134,8 +134,8 @@ public static partial class ImageUploadHttpEndpoints
         [FromBody] CheckImagesExistRequest request,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         if (request.ImageHashes.Count == 0)
             return StudentHttpResponse.BadRequest("At least one image hash is required");
@@ -166,8 +166,8 @@ public static partial class ImageUploadHttpEndpoints
         [FromBody] ResetUploadRecordStatusRequest request,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         var targetStatus = (Domain.Services.UploadStatus)request.TargetStatus;
         var success = await imageUploadService.ResetUploadRecordStatusAsync(
@@ -186,8 +186,8 @@ public static partial class ImageUploadHttpEndpoints
         [FromBody] RemoveImagesFromRecordRequest request,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         var result = await imageUploadService.RemoveImagesFromRecordAsync(
             recordId, studentId, request.ImagePaths.ToList()).ConfigureAwait(false);
@@ -209,8 +209,8 @@ public static partial class ImageUploadHttpEndpoints
         Guid recordId,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         var success = await imageUploadService.DeleteUploadRecordAfterReviewAsync(
             recordId, studentId).ConfigureAwait(false);
@@ -228,8 +228,8 @@ public static partial class ImageUploadHttpEndpoints
         [FromBody] RotateUploadImageRequest request,
         ImageUploadDomainService imageUploadService)
     {
-        if (string.IsNullOrWhiteSpace(studentId))
-            return StudentHttpResponse.BadRequest("StudentId is required");
+        if (MissingStudentIdError(studentId) is { } studentIdError)
+            return studentIdError;
 
         var success = await imageUploadService.RotateUploadImageAsync(
             recordId, studentId, request.ImageIndex, request.Rotation).ConfigureAwait(false);
@@ -268,4 +268,7 @@ public static partial class ImageUploadHttpEndpoints
 
         return StudentHttpResponse.Ok(result);
     }
+
+    private static IResult? MissingStudentIdError(string studentId) =>
+        string.IsNullOrWhiteSpace(studentId) ? StudentHttpResponse.BadRequest("StudentId is required") : null;
 }
