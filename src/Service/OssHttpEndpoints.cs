@@ -18,6 +18,11 @@ namespace Ruoyu.Study.Student.Service;
 /// </summary>
 public static partial class OssHttpEndpoints
 {
+    private const int MaxPromotePartIds = 9;
+    private const int MaxAssignmentImagePaths = 100;
+    private const int DefaultPresignedUrlExpirySeconds = 3600;
+    private const string FullSize = "full";
+
     public static IEndpointRouteBuilder MapOssHttpEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/oss");
@@ -54,7 +59,7 @@ public static partial class OssHttpEndpoints
             .Select(value => value.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (partIds.Count == 0 || partIds.Count > 9
+        if (partIds.Count == 0 || partIds.Count > MaxPromotePartIds
             || partIds.Any(value => !Guid.TryParseExact(value, "N", out _)))
             return StudentHttpResponse.BadRequest("partIds must contain 1 to 9 staging IDs");
 
@@ -114,7 +119,7 @@ public static partial class OssHttpEndpoints
             return StudentHttpResponse.BadRequest("Invalid homework or student ID");
         var prefix = $"uploads/homework_assignments/{homeworkId:D}/{studentId:D}/";
         var paths = request.ImagePaths?.Distinct(StringComparer.Ordinal).ToList();
-        if (paths == null || paths.Count > 100 || paths.Any(path => path == null ||
+        if (paths == null || paths.Count > MaxAssignmentImagePaths || paths.Any(path => path == null ||
             !System.Text.RegularExpressions.Regex.IsMatch(path,
                 "^" + System.Text.RegularExpressions.Regex.Escape(prefix) + "[a-f0-9]{32}\\.jpg\\z")))
             return StudentHttpResponse.BadRequest("Invalid assignment image path");
@@ -208,8 +213,8 @@ public static partial class OssHttpEndpoints
         if (Domain.Services.SharedOriginalKeys.IsReservedOrUnsafe(request.ObjectPath))
             return StudentHttpResponse.NotFound("Object not found.");
 
-        var expirySeconds = request.ExpirySeconds > 0 ? request.ExpirySeconds : 3600;
-        var size = string.IsNullOrWhiteSpace(request.Size) ? "full" : request.Size.ToLowerInvariant();
+        var expirySeconds = request.ExpirySeconds > 0 ? request.ExpirySeconds : DefaultPresignedUrlExpirySeconds;
+        var size = string.IsNullOrWhiteSpace(request.Size) ? FullSize : request.Size.ToLowerInvariant();
 
         try
         {
@@ -218,7 +223,7 @@ public static partial class OssHttpEndpoints
                 return StudentHttpResponse.NotFound($"Object not found: {request.ObjectPath}");
 
             // 原图请求：直接返回
-            if (size == "full")
+            if (size == FullSize)
             {
                 var url = await ossService.GetPresignedUrlAsync(request.ObjectPath, expirySeconds).ConfigureAwait(false);
                 return StudentHttpResponse.Ok(new PresignedUrlResponse
