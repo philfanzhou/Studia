@@ -88,16 +88,7 @@ public class S3OssService : IOssService
         var objectPath = GenerateObjectPath(fileName, bucket, folder);
         _prefixValidator?.ValidateWritePath(objectPath);
 
-        await EnsureBucketExistsAsync();
-
-        var putObjectArgs = new PutObjectArgs()
-            .WithBucket(_bucketName)
-            .WithObject(objectPath)
-            .WithStreamData(stream)
-            .WithObjectSize(stream.Length)
-            .WithContentType(contentType);
-
-        await _internalClient.PutObjectAsync(putObjectArgs);
+        await PutObjectAsync(objectPath, stream, contentType);
 
         return objectPath;
     }
@@ -130,16 +121,7 @@ public class S3OssService : IOssService
     {
         _prefixValidator?.ValidateWritePath(destPath);
         using var stream = await DownloadAsync(sourcePath);
-        await EnsureBucketExistsAsync();
-
-        var putObjectArgs = new PutObjectArgs()
-            .WithBucket(_bucketName)
-            .WithObject(destPath)
-            .WithStreamData(stream)
-            .WithObjectSize(stream.Length)
-            .WithContentType("image/jpeg");
-
-        await _internalClient.PutObjectAsync(putObjectArgs);
+        await PutObjectAsync(destPath, stream, "image/jpeg");
     }
 
     public async Task<bool> ObjectExistsAsync(string objectPath)
@@ -256,6 +238,20 @@ public class S3OssService : IOssService
         }
 
         return objects;
+    }
+
+    private async Task PutObjectAsync(string objectPath, Stream stream, string contentType)
+    {
+        await EnsureBucketExistsAsync();
+
+        var putObjectArgs = new PutObjectArgs()
+            .WithBucket(_bucketName)
+            .WithObject(objectPath)
+            .WithStreamData(stream)
+            .WithObjectSize(stream.Length)
+            .WithContentType(contentType);
+
+        await _internalClient.PutObjectAsync(putObjectArgs);
     }
 
     private async Task EnsureBucketExistsAsync()
