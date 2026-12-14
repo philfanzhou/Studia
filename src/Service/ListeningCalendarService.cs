@@ -24,9 +24,15 @@ public sealed class ListeningCalendarService(IListeningCalendarRepository reposi
            || pass.NodeId != report.NodeId || pass.AudioId != report.AudioId || pass.DurationMs != report.DurationMs) throw new TextbookAudioException(409);
         await repository.UpdateAsync(id, report.ListenedMs, report.CoveredMs, report.Completed, now, ct);
     }
+    private async Task<(DateOnly Today, DateOnly Tracking)> LoadContextAsync(Guid student, CancellationToken ct)
+    {
+        var today = LearningDay.Today(clock);
+        var tracking = await repository.TrackingFromAsync(student, ct) ?? throw new TextbookAudioException(404);
+        return (today, tracking);
+    }
     public async Task<ListeningCalendar> CalendarAsync(Guid student, DateOnly month, CancellationToken ct)
     {
-        var today = LearningDay.Today(clock); var tracking = await repository.TrackingFromAsync(student, ct) ?? throw new TextbookAudioException(404);
+        var (today, tracking) = await LoadContextAsync(student, ct);
         var last = month.AddMonths(1).AddDays(-1); var totals = await repository.TotalsAsync(student, month, last, ct);
         var days = new List<ListeningCalendar.Day>();
         for (var date = month; date <= last; date = date.AddDays(1))
@@ -38,7 +44,7 @@ public sealed class ListeningCalendarService(IListeningCalendarRepository reposi
     }
     public async Task<ListeningCalendar.Details> DetailsAsync(Guid student, DateOnly date, int page, int size, CancellationToken ct)
     {
-        var today = LearningDay.Today(clock); var tracking = await repository.TrackingFromAsync(student, ct) ?? throw new TextbookAudioException(404);
+        var (today, tracking) = await LoadContextAsync(student, ct);
         if (date < tracking || date > today) return new(student, today, tracking, date, Goal, null, false, page, size, 0, []);
         var (count, ms, items) = await repository.DetailsAsync(student, date, page, size, ct);
         return new(student, today, tracking, date, Goal, ms, ms > Goal, page, size, count, items);
