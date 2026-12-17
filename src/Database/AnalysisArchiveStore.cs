@@ -10,6 +10,7 @@ public sealed record ReportContent(Guid Id, int Subject, string Term, DateOnly A
     string Body, string Author, string Digest, Guid? PreviousReport, int? PreviousRevision);
 public sealed record FileEntry(Guid Id, string Name, string Purpose, string Audience, string Sha256,
     Guid? HomeworkId, bool PublicationPending);
+public sealed record MaterialChunk(string Name, string Sha256, int TotalBytes, byte[] Content);
 public sealed record ExerciseHomework(Guid HomeworkId, bool Confirmed, string Name);
 public sealed record RevisionReceipt(Guid Id, int Revision, string Digest);
 public sealed record ReportWrite(Guid Student, Guid? Id, int Subject, string Term, DateOnly Date,
@@ -93,6 +94,18 @@ public sealed class AnalysisArchiveStore(StudentDbContext db)
             JOIN analysis_archive.attachment a ON a.id=h.attachment_id WHERE h.attachment_id={file}
             """).SingleOrDefaultAsync(ct);
     }
+
+    // Check ownership, exact revision and audience on every chunk, without transferring the full file.
+    public Task<MaterialChunk?> ReadMaterialChunkAsync(Guid student, int subject, Guid id, int version, Guid file,
+        bool includePrivate, int offset, CancellationToken ct) =>
+        db.Database.SqlQuery<MaterialChunk>($"""
+            SELECT a.name AS "Name", a.sha256 AS "Sha256", octet_length(a.content) AS "TotalBytes",
+                substring(a.content FROM {offset} + 1 FOR 49152) AS "Content"
+            FROM analysis_archive.attachment a JOIN analysis_archive.report r ON r.id=a.report_id
+            WHERE r.student_id={student} AND r.subject={subject} AND r.id={id}
+                AND a.revision={version} AND a.id={file} AND ({includePrivate} OR a.audience='student')
+                AND {offset} >= 0 AND {offset} < octet_length(a.content)
+            """).SingleOrDefaultAsync(ct);
 
     public Task<byte[]?> DownloadAsync(Guid id, int version, Guid file, CancellationToken ct) =>
         db.Database.SqlQuery<byte[]>($"""

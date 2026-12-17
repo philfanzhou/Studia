@@ -218,7 +218,8 @@ public sealed class StudiaAgentTests
         Assert.True((await client.CallToolAsync("get_student_context", new Dictionary<string, object?> { ["studentId"] = other.Id })).IsError);
         Assert.True((await Call(client, "get_listening_calendar", args)).GetProperty("days").GetArrayLength() >= 28);
         Assert.True((await Call(client, "get_listening_day", new(args) { ["date"] = "2026-01-01" })).TryGetProperty("items", out _));
-        var file = "%PDF-1.7\nprivate"u8.ToArray();
+        var file = RandomNumberGenerator.GetBytes(48 * 1024 + 19);
+        "%PDF-1.7\nprivate"u8.CopyTo(file);
         var input = new
         {
             requestId = Guid.NewGuid(), subject = 2, term = "8A", analysisDate = "2026-12-17", expectedRevision = 0,
@@ -245,7 +246,18 @@ public sealed class StudiaAgentTests
         Assert.Equal(2, (await Call(client, "list_report_revisions", read)).GetProperty("items").GetArrayLength());
         var material = new Dictionary<string, object?>(read)
             { ["revision"] = 2, ["fileId"] = detail.GetProperty("files")[0].GetProperty("id").GetGuid() };
-        Assert.Equal(file, (await Call(client, "get_report_material", material)).GetProperty("content").GetBytesFromBase64());
+        var first = await Call(client, "get_report_material", material);
+        Assert.Equal(file.Length, first.GetProperty("totalBytes").GetInt32());
+        var offset = first.GetProperty("nextOffset").GetInt32();
+        Assert.Equal(48 * 1024, offset);
+        var last = await Call(client, "get_report_material", new(material) { ["offset"] = offset });
+        Assert.True(!last.TryGetProperty("nextOffset", out var next) || next.ValueKind == JsonValueKind.Null);
+        Assert.Equal(file, first.GetProperty("content").GetBytesFromBase64()
+            .Concat(last.GetProperty("content").GetBytesFromBase64()).ToArray());
+        foreach (var (field, value) in new (string, object)[] { ("revision", 1), ("subject", 3),
+            ("studentId", other.Id), ("offset", -1), ("offset", file.Length) })
+            Assert.True((await client.CallToolAsync("get_report_material",
+                new Dictionary<string, object?>(material) { [field] = value })).IsError);
         var (_, limited) = await keys.IssueAsync("reader", ["mcp","http"], [student.Id], [2],
             ["reports:read","reports:materials"], null, default);
         http.DefaultRequestHeaders.Authorization = new("Bearer", limited);

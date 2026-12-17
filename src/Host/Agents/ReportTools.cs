@@ -67,16 +67,12 @@ internal sealed class ReportTools(StudentDbContext db, IServiceProvider services
         CancellationToken ct, int offset = 0)
     {
         var key = Require(studentId, subject, "reports:materials");
-        await Read(studentId, subject, reportId, revision, ct);
-        var files = await store.FilesAsync(reportId, revision, key.Has("reports:private") ? "private" : "student", ct);
-        var file = files.SingleOrDefault(f => f.Id == fileId);
-        if (file == null || await store.DownloadAsync(reportId, revision, fileId, ct) is not { } bytes)
-            throw new McpException("附件不可用。");
-        if (offset < 0 || offset >= bytes.Length) throw new McpException("偏移无效。");
-        int count = Math.Min(bytes.Length - offset, 48 * 1024);
-        return new { file.Name, file.Sha256, offset, totalBytes = bytes.Length,
-            content = Convert.ToBase64String(bytes, offset, count),
-            nextOffset = offset + count < bytes.Length ? offset + count : (int?)null };
+        if (!key.Has("reports:read")) throw new McpException("无法访问此档案。");
+        var chunk = await store.ReadMaterialChunkAsync(studentId, subject, reportId, revision, fileId,
+            key.Has("reports:private"), offset, ct) ?? throw new McpException("附件不可用或偏移无效。");
+        int end = offset + chunk.Content.Length;
+        return new { chunk.Name, chunk.Sha256, offset, chunk.TotalBytes, chunk.Content,
+            nextOffset = end < chunk.TotalBytes ? end : (int?)null };
     }
 
     [McpServerTool(Name = "create_analysis_report", ReadOnly = false, Destructive = false, OpenWorld = false, Idempotent = true)]
