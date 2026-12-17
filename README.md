@@ -2,6 +2,10 @@
 
 Studia is a self-hosted learner service. It owns student profiles, account mappings, open subjects, learning images and listening records. Learning platforms call its internal HTTP API on port 5005. Studia integrates with Lexarbor and Doctheca and provides shared originals to authorized Emenda jobs.
 
+## Agent access
+
+Connect a native agent to `/mcp` on port 5005. A SignaCore administrator can issue and revoke scoped keys at `/admin`. See [agent access](docs/modules/AgentAccess.md) for the ten tools, permissions, network boundaries and report examples.
+
 ## Management system student search
 
 Emenda's admin backend can call `GET /api/admin/integrations/student-directory/search?q=<name>&page=1` on the internal Studia origin. Set `STUDIA_ADMIN_DIRECTORY_EMENDA_API_KEY` when using start.sh (configuration key `AdminStudentDirectory:EmendaApiKey`). Provision a dedicated random token of 32–4096 printable ASCII characters without spaces on both backends and send it in `X-Studia-Admin-Api-Key`. Use HTTPS outside a trusted private network.

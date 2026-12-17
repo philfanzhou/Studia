@@ -13,7 +13,7 @@ namespace Ruoyu.Study.Student.Service;
 
 internal static class AnalysisArchiveEndpoints
 {
-    private sealed record Access(string Audience, int? Subject, string? Author = null);
+    private sealed record Access(string Audience, int? Subject, string? Author = null, bool Materials = true);
 
     // Credential, request-shape and paging bounds used by the filter and the handlers below.
     private const string BearerPrefix = "Bearer ";
@@ -50,7 +50,7 @@ internal static class AnalysisArchiveEndpoints
         group.MapPost("/{id:guid}/revisions", Write).WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
     }
 
-    private static ValueTask<object?> Authorize(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
+    private static async ValueTask<object?> Authorize(EndpointFilterInvocationContext invocation, EndpointFilterDelegate next)
     {
         var http = invocation.HttpContext;
         http.Response.Headers.CacheControl = "private, no-store";
@@ -59,7 +59,7 @@ internal static class AnalysisArchiveEndpoints
         var bearer = http.Request.Headers.Authorization;
         if (bearer.Count != 1 || bearer[0] is not { Length: >= MinAuthorizationLength and <= MaxAuthorizationLength } header ||
             !header.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
-            return ValueTask.FromResult<object?>(Results.Unauthorized());
+            return Results.Unauthorized();
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(header[BearerPrefixLength..]));
         bool Matches(string? key) => key is { Length: >= MinKeyLength and <= MaxKeyLength } && key.All(c => c is >= '!' and <= '~') &&
@@ -70,11 +70,23 @@ internal static class AnalysisArchiveEndpoints
         var studentKey = Matches(config["StudentPortalKey"]);
         var teacherKey = Matches(config["TeacherPortalKey"]);
         var grants = config.GetSection("Tools").GetChildren().Where(g => Matches(g["Key"])).ToArray();
-        if ((studentKey ? 1 : 0) + (teacherKey ? 1 : 0) + grants.Length != 1)
-            return ValueTask.FromResult<object?>(Results.Unauthorized());
+        var configured = (studentKey ? 1 : 0) + (teacherKey ? 1 : 0) + grants.Length;
+        if (configured > 1) return Results.Unauthorized();
 
         Access? access = null;
-        if (HttpMethods.IsPut(http.Request.Method))
+        if (configured == 0)
+        {
+            var db = http.RequestServices.GetRequiredService<StudentDbContext>();
+            var key = await new AgentKeyStore(db).AuthenticateAsync(header[BearerPrefixLength..], "http", http.RequestAborted);
+            if (key == null) return Results.Unauthorized();
+            if (raw.Count == 0 && key.Subjects.Length == 1) subject = key.Subjects[0];
+            var read = HttpMethods.IsGet(http.Request.Method);
+            if (subject.HasValue && key.Subjects.Contains(subject.Value)
+                && key.Students.Contains(Guid.Parse(http.Request.RouteValues["student"]!.ToString()!))
+                && (read ? key.Has("reports:read") : HttpMethods.IsPost(http.Request.Method) && key.Has("reports:write")))
+                access = new(key.Has("reports:private") ? "private" : "student", subject, key.Name, key.Has("reports:materials"));
+        }
+        else if (HttpMethods.IsPut(http.Request.Method))
         {
             if (teacherKey && subject.HasValue) access = new("teacher", subject);
         }
@@ -91,9 +103,9 @@ internal static class AnalysisArchiveEndpoints
         else if (HttpMethods.IsGet(http.Request.Method) && (subject.HasValue || studentKey && raw.Count == 0))
             access = new(studentKey ? "student" : "teacher", subject);
         if (access == null || http.Request.Headers.TryGetValue("X-Archive-Audience", out var required)
-            && required.ToString() != access.Audience) return ValueTask.FromResult<object?>(Results.StatusCode(403));
+            && required.ToString() != access.Audience) return Results.StatusCode(403);
         http.Items[typeof(Access)] = access;
-        return next(invocation);
+        return await next(invocation);
     }
 
     private static Access Scope(HttpContext http) => (Access)http.Items[typeof(Access)]!;
@@ -121,7 +133,7 @@ internal static class AnalysisArchiveEndpoints
         var store = new AnalysisArchiveStore(db);
         var entry = await store.ReadAsync(student, scope.Subject, id, version, ct);
         if (entry == null) return Results.NotFound();
-        var files = await store.FilesAsync(id, version, scope.Audience, ct);
+        var files = scope.Materials ? await store.FilesAsync(id, version, scope.Audience, ct) : [];
         if (http.Request.RouteValues["file"] is string key)
         {
             var file = files.SingleOrDefault(f => f.Id == Guid.Parse(key));
@@ -151,12 +163,17 @@ internal static class AnalysisArchiveEndpoints
         catch (JsonException) { return Results.BadRequest(); }
         if (input == null || !input.Valid(id.HasValue)) return Results.BadRequest();
         if (input.Subject != scope.Subject) return Results.StatusCode(403);
-        var author = scope.Author!;
+        var receipt = await SaveAsync(db, student, id, scope.Author!, input, ct);
+        return receipt == null ? Results.Conflict() : Results.Ok(receipt);
+    }
+
+    internal static async Task<RevisionReceipt?> SaveAsync(StudentDbContext db, Guid student, Guid? id,
+        string author, ArchiveRequest input, CancellationToken ct)
+    {
         var digest = Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { id, author, input }, Json)));
         var write = new ReportWrite(student, id, input.Subject, input.Term, input.AnalysisDate, input.PreviousReport,
             input.PreviousRevision, input.ExpectedRevision, input.RequestId, author, digest, input.Reason, input.Body);
         var files = input.Files.Select(f => new FileWrite(f.Name, f.Purpose, f.Audience, f.Sha256, f.Content));
-        var receipt = await new AnalysisArchiveStore(db).SaveAsync(write, files, ct);
-        return receipt == null ? Results.Conflict() : Results.Ok(receipt);
+        return await new AnalysisArchiveStore(db).SaveAsync(write, files, ct);
     }
 }

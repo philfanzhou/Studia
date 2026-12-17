@@ -26,6 +26,8 @@ using Ruoyu.Study.Student.Domain.Repositories;
 using Ruoyu.Study.Student.Domain.Services;
 using Ruoyu.Study.Student.Service;
 using Xunit;
+using Ruoyu.Study.Student.Host.Admin;
+using Ruoyu.Study.Student.Host.Agents;
 
 using Microsoft.AspNetCore.Http;
 
@@ -136,7 +138,8 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
 
     internal string TrustedCaPem => _ca.ExportCertificatePem();
 
-    internal async Task StartAsync(Action<HttpContext>? observe = null)
+    internal async Task StartAsync(Action<HttpContext>? observe = null, bool agents = false, bool admin = false,
+        Action<IServiceCollection>? configure = null)
     {
         Client?.Dispose(); if (App is not null) await App.DisposeAsync();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production", ContentRootPath = Root });
@@ -163,6 +166,23 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
         builder.Services.AddScoped<ImageUploadDomainService>(); builder.Services.AddScoped<StudentProfileDomainService>();
         builder.Services.AddScoped<StudentUserMappingDomainService>(); builder.Services.AddScoped<StudentOpenSubjectDomainService>();
         builder.Services.AddSingleton(Oss.Object); builder.Services.AddSingleton<IUploadAnalysisQueue, UploadAnalysisQueue>();
+        if (agents)
+        {
+            if (admin)
+            {
+                builder.Configuration["Admin:Oidc:Authority"] = "http://localhost:5002";
+                builder.Configuration["Admin:Oidc:ClientId"] = "test-studia";
+                builder.Configuration["Admin:Oidc:ClientSecret"] = Name;
+                builder.Configuration["Admin:Oidc:RedirectUri"] = "https://localhost/admin/auth/oidc/callback";
+            }
+            builder.Services.AddKeyAdministration(builder.Configuration);
+            builder.Services.AddStudiaAgents();
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddTextbookAudio(builder.Configuration);
+            builder.Services.AddScoped<IListeningCalendarRepository, ListeningCalendarRepository>();
+            builder.Services.AddScoped<ListeningCalendarService>();
+        }
+        configure?.Invoke(builder.Services);
         App = builder.Build();
         if (observe is not null)
         {
@@ -170,6 +190,11 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
             App.Use(async (context, next) => { observe(context); await next(); });
         }
         App.UseAuthentication(); App.UseAuthorization();
+        if (agents)
+        {
+            App.MapStudiaAgents();
+            App.MapKeyAdministration();
+        }
         App.MapAnalysisArchive();
         App.MapAdminStudentDirectory(); App.MapStudentHttpEndpoints(); App.MapImageUploadHttpEndpoints(); App.MapSharedOriginalEndpoints(); App.MapOssHttpEndpoints(); await App.StartAsync();
         var handler = CreateTrustedHandler();

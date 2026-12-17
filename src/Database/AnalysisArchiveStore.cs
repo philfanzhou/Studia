@@ -30,14 +30,15 @@ public sealed class AnalysisArchiveStore(StudentDbContext db)
             ORDER BY r.analysis_date DESC,r.id LIMIT 21 OFFSET {(page - 1) * 20}
             """).ToListAsync(ct);
 
-    public Task<ReportContent?> ReadAsync(Guid student, int? subject, Guid id, int version, CancellationToken ct) =>
+    public Task<ReportContent?> ReadAsync(Guid student, int? subject, Guid id, int? version, CancellationToken ct) =>
         db.Database.SqlQuery<ReportContent>($"""
             SELECT r.id AS "Id",r.subject AS "Subject",r.term AS "Term",r.analysis_date AS "AnalysisDate",
                 v.number AS "Revision", v.body::text AS "Body", v.author AS "Author", v.digest AS "Digest",
                 r.previous_report AS "PreviousReport",r.previous_revision AS "PreviousRevision"
             FROM analysis_archive.report r JOIN analysis_archive.revision v ON r.id=v.report_id
-            WHERE r.student_id={student} AND r.id={id} AND v.number={version}
+            WHERE r.student_id={student} AND r.id={id} AND v.number=COALESCE({version}::integer,v.number)
                 AND r.subject=COALESCE({subject}::integer,r.subject)
+            ORDER BY v.number DESC LIMIT 1
             """).SingleOrDefaultAsync(ct);
 
     public Task<List<ReportVersion>> HistoryAsync(Guid id, CancellationToken ct) =>
