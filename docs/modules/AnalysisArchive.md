@@ -4,6 +4,8 @@ Studia stores externally authored reports. There is no model invocation, assignm
 
 ## Access
 
+[Agent keys](AgentAccess.md#http-compatibility) can also use the archive with explicit HTTP permission. The configured credentials below retain their existing HTTP scope. They do not grant MCP access.
+
 Use a trusted internal network with TLS termination. Provision distinct random bearer secrets of 32–4096 printable ASCII characters without spaces through the deployment secret provider. Do not put secrets in browser code, reports or Git. No credential grants access by default.
 
 | Studia setting | Access |

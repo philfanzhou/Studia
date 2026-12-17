@@ -8,6 +8,8 @@ using Ruoyu.Study.Student.Database.Repositories;
 using Ruoyu.Study.Student.Domain.Models;
 using Ruoyu.Study.Student.Domain.Repositories;
 using Ruoyu.Study.Student.Domain.Services;
+using Ruoyu.Study.Student.Host.Admin;
+using Ruoyu.Study.Student.Host.Agents;
 using Ruoyu.Study.Student.Host.Services;
 using Ruoyu.Study.Student.Host.Services.ImageUpload;
 using Ruoyu.Study.Student.Service;
@@ -36,6 +38,8 @@ builder.WebHost.ConfigureKestrel(options =>
 });
 
 builder.Services.AddMistakeIntegrationAuthentication(builder.Configuration);
+builder.Services.AddStudiaAgents();
+builder.Services.AddKeyAdministration(builder.Configuration);
 
 var fallbackConnectionString = builder.Configuration.GetConnectionString("StudentDb");
 var connectionString = SharedPostgreSqlConnectionStringFactory.BuildOrFallback(builder.Configuration, fallbackConnectionString);
@@ -157,6 +161,8 @@ app.UseTextbookAudioNoStore();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.MapStudiaAgents();
+app.MapKeyAdministration();
 app.MapStudentHttpEndpoints();
 app.MapAdminStudentDirectory();
 app.MapImageUploadHttpEndpoints();

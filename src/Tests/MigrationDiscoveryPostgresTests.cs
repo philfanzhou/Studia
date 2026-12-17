@@ -58,6 +58,7 @@ public sealed class MigrationDiscoveryPostgresTests
         "20261210020000_RetireWorksheetArchive",
         "20261213000000_AddAnalysisArchive",
         "20261213010000_LinkExerciseHomework",
+        "20261217000000_AddAgentKeys",
     };
 
     [Fact]
