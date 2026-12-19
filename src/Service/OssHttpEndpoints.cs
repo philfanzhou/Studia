@@ -34,6 +34,7 @@ public static partial class OssHttpEndpoints
         group.MapPost("/homework-images/delete", DeleteHomeworkImages);
         group.MapPost("/homework-assignment-images/promote", PromoteAssignmentImages);
         group.MapPost("/homework-assignment-images/delete", DeleteAssignmentImages);
+        group.MapGet("/repractice/{homework:guid}/{student:guid}/{part:guid}", RepracticePage);
         group.MapGet("/homework-image-content", GetHomeworkImageContent);
 
         return app;

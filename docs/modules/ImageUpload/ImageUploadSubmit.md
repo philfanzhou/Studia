@@ -22,3 +22,7 @@ Student serializes attachment per student in PostgreSQL. A server-computed SHA-2
 `GET /api/students/{s}/uploads` and `GET /api/students/{s}/uploads/{recordId}` retain the historical list/detail contract. `imageEntries` contains the existing case-sensitive `path` and `type`, not a shared `imageId`. Existing [record maintenance](./UploadRecordRevision.md), [rotation](./ImageRotation.md) and [historical Emenda integration](../../Integration/Mistake/README.md) are separate from shared originals.
 
 No cohort can create a record through `POST .../uploads`, `/by-paths` or `/returned`, append via `.../{recordId}/append`, or submit a held chat image via `.../{imageId}/submit`. There is no `from-upload` attachment or record-specific shared-original signing endpoint. Retired methods return 404 or 405 without changing storage, historical rows, fingerprints, or the analysis queue.
+
+## Private re-practice worker reads
+
+GET /api/oss/repractice/{homework}/{student}/{part} serves one promoted homework JPEG to a private worker using Authorization Bearer and Repractice:WorkerKey (a dedicated secret of at least 32 characters). Restrict ingress to the homework service. No arbitrary path or browser credentials are accepted. Exercita owns the page references, including saved drafts. Promotion uses the existing homework promotion API before a durable page is attached. Clean up abandoned replacements only after resolving uncertain writes.
