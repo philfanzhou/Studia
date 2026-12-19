@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -16,6 +17,24 @@ public class HomeworkAssignmentImageTests
     private string PathFor(Guid part) => $"uploads/homework_assignments/{_homework:D}/{_student:D}/{part:N}.jpg";
     private static async Task<IResult> Invoke(string method, params object[] args) =>
         await (Task<IResult>)typeof(OssHttpEndpoints).GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, args)!;
+
+    [Fact]
+    public async Task RepracticePageRequiresWorkerKeyAndExactPromotedPart()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+            { ["Repractice:WorkerKey"] = key }).Build();
+        var http = new DefaultHttpContext();
+        var part = Guid.NewGuid();
+        var path = $"uploads/homework/{_homework:D}/{_student:D}/{part:N}.jpg";
+        var denied = await Invoke("RepracticePage", _homework, _student, part, http, config, _storage.Object);
+        Assert.Equal(401, ((IStatusCodeHttpResult)denied).StatusCode);
+        _storage.VerifyNoOtherCalls();
+        http.Request.Headers.Authorization = $"Bearer {key}";
+        var missing = await Invoke("RepracticePage", _homework, _student, part, http, config, _storage.Object);
+        Assert.Equal(404, ((IStatusCodeHttpResult)missing).StatusCode);
+        _storage.Verify(s => s.ObjectExistsAsync(path), Times.Once);
+    }
 
     [Theory]
     [InlineData(false)]
