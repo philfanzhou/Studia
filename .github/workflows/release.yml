@@ -135,10 +135,6 @@ jobs:
           labels: ${{ steps.metadata.outputs.labels }}
           provenance: mode=max
           sbom: true
-          # Share image layers across releases through this repository's own
-          # GitHub Actions cache scope.
-          cache-from: type=gha,scope=studia-release
-          cache-to: type=gha,mode=max,scope=studia-release
 
       - name: Attest image provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
