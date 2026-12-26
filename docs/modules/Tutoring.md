@@ -33,6 +33,10 @@ The execution, holds and image references commit in one PostgreSQL transaction a
 
 Use the existing [Studia administrator session](AgentAccess.md) with the SignaCore admin role. When the administrator console is unconfigured these routes are unavailable. No additional settings are required. Students and agent keys cannot perform these operations. No student deletion control, bulk clear, permanent erase or background purge is provided.
 
+In `/admin`, select **答疑会话**, search by student name and select the matching student. Check the grade, ID prefix, title and conversation ID before using **软删除**. Enter an optional reason and confirm. Switch from **正常会话** to **已删除** to review the deletion time, actor and reason. Choose **恢复** and confirm, then return to **正常会话** to verify the same ID. If the conversation is busy, wait for the attempt to finish and refresh. The console uses the same administrator session and CSRF token as key management.
+
+For a local browser check, run `python tests/integration/scripts/tutoring-admin.py` with Python Playwright and its Chromium browser installed. The script intercepts requests and uses synthetic data. It exercises pagination, cancellation, a busy conversation, confirmation, recovery and the return to key management. Validate the deployed login and audit trail separately with a test learner.
+
 Routes below are relative to `/admin/students/{student}/tutoring/conversations`. Use the student and conversation UUIDs together.
 
 | Request | Result |

@@ -155,7 +155,10 @@ public sealed class StudiaAgentTests
         SignIn("student");
         Assert.Equal(HttpStatusCode.Forbidden, (await http.GetAsync("/admin/keys")).StatusCode);
         SignIn("admin");
-        Assert.Contains("访问密钥", await http.GetStringAsync("/admin"));
+        var console = await http.GetStringAsync("/admin");
+        Assert.Contains("访问密钥", console);
+        Assert.Contains("答疑会话", console);
+        Assert.Contains("id=\"changeForm\"", console);
         Assert.Contains("function render", await http.GetStringAsync("/admin/keys/app.js"));
         Assert.Contains(student.Id.ToString(), await http.GetStringAsync("/admin/keys/students?q=测试"));
         var input = new { name = "reader", protocols = new[] { "mcp" }, students = new[] { student.Id },

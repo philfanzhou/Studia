@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>访问密钥 · Studia</title>
+<title>学生服务管理 · Studia</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f5f7fa;color:#172c43;font:15px/1.6 system-ui,"Microsoft Yahei",sans-serif}
@@ -29,18 +29,69 @@ form>input,textarea{width:100%}.divider{border-top:1px solid #e1e7ed;padding-top
 #results button,#selected button{text-align:left;overflow-wrap:anywhere}
 #error,#formError{color:#ae3435}textarea{font-family:monospace;resize:none}#endpoint{overflow-wrap:anywhere}
 @media(max-width:540px){nav{height:auto;padding:12px 0}section,dialog{padding:14px}dl{grid-template-columns:65px 1fr}nav span:first-of-type{display:none}}
+[hidden]{display:none!important}
+.switch{display:flex;gap:4px;background:#e6ecf2;border-radius:10px;padding:4px;width:fit-content;margin-bottom:22px}
+.switch button{background:none;color:#43586d;border-color:transparent}
+.switch [aria-pressed=true]{background:white;color:#096e62;font-weight:650;box-shadow:0 1px 4px #112b401a}
+#tutoring,#change{overflow-wrap:anywhere}
+#matches{margin-top:12px;gap:8px}
+#matches button{text-align:left;overflow-wrap:anywhere}
+#matches [aria-pressed=true]{background:#edf8f5;border-color:#168176;color:#096e62}
+#changeError{color:#ae3435}
+#notice{color:#096e62}
+#studentQuery{min-width:120px}
 </style>
 <script src="/admin/keys/app.js" defer></script>
 </head>
 <body>
 <header><nav><strong>Studia</strong><span>学生服务管理</span><div class="spacer"></div><span id="account"></span><button id="logout">退出管理页</button></nav></header>
 <main>
+<div class="switch" role="group" aria-label="管理功能">
+<button id="keyTab" aria-pressed="true" aria-controls="keyPanel">访问密钥</button>
+<button id="chatTab" aria-pressed="false" aria-controls="tutoring" disabled>答疑会话</button>
+</div>
+<div id="error" role="alert"></div>
+<div id="keyPanel">
 <div class="row"><h1>访问密钥</h1><div class="spacer"></div><button id="new" class="primary" disabled>＋ 创建密钥</button></div>
 <p class="muted">每个调用方使用独立密钥。MCP 接入地址 <code id="endpoint"></code></p>
-<div id="error" role="alert"></div>
 <div id="keys" aria-live="polite">正在读取密钥…</div>
 <div class="row"><button id="prev" disabled>上一页</button><span id="page"></span><button id="next" disabled>下一页</button></div>
+</div>
+<div id="tutoring" hidden>
+<h1>答疑会话</h1>
+<p class="muted">选择学生后查看会话。软删除会对学生和 Agent 隐藏记录，保留问答和原图。</p>
+<section>
+<form id="findStudent" class="row">
+<label for="studentQuery">学生姓名</label>
+<input id="studentQuery" class="spacer" maxlength="100" required placeholder="输入姓名搜索" autocomplete="off">
+<button class="primary">搜索</button>
+</form>
+<div class="row" id="matches" aria-live="polite"></div>
+</section>
+<div id="catalog" hidden>
+<div class="row">
+<h2 id="learner" class="spacer"></h2>
+<select id="visibility" aria-label="会话状态"><option value="active">正常会话</option><option value="deleted">已删除</option></select>
+<button id="reloadChats">刷新</button>
+</div>
+<div id="notice" role="status"></div>
+<div id="chats" aria-live="polite"></div>
+<div class="row" id="chatPages"></div>
+</div>
+</div>
 </main>
+<dialog id="change" aria-labelledby="changeTitle">
+<form id="changeForm">
+<h2 id="changeTitle"></h2>
+<strong id="changeChat"></strong>
+<p id="changeDetails" class="muted"></p>
+<p id="changeHint"></p>
+<label for="reason">操作原因（选填，最多 500 字）</label>
+<input id="reason" maxlength="500" autocomplete="off">
+<div id="changeError" role="alert"></div>
+<div class="row divider"><div class="spacer"></div><button id="cancelChange" type="button">取消</button><button id="confirmChange"></button></div>
+</form>
+</dialog>
 <dialog id="editor" aria-labelledby="title">
 <h2 id="title">创建访问密钥</h2>
 <form id="issue">
