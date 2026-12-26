@@ -89,4 +89,6 @@ jobs:
             APP_VERSION=0.0.0-ci.${{ github.run_id }}
             APP_REVISION=${{ github.sha }}
             APP_CHANNEL=ci
-          cache-from: type=gha,scope=studia-release
+          # Release publishing writes this registry cache. Actions caches are scoped to one ref,
+          # so the previous scope could never be restored here.
+          cache-from: type=registry,ref=ghcr.io/philfanzhou/studia:buildcache
