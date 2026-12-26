@@ -29,6 +29,25 @@ Studia checks the declared format and decodes each image within the question lim
 
 The execution, holds and image references commit in one PostgreSQL transaction after storage verification. A failed write can leave an unregistered object that a retry can verify and reuse. Reads check student, conversation hold, length and SHA-256 before reconstructing data URLs for the Portal. A missing or corrupt original blocks replay and generation from that context. Existing objects are never silently replaced. Chat holds and objects have no automatic cleanup.
 
+## Administrator soft deletion and recovery
+
+Use the existing [Studia administrator session](AgentAccess.md) with the SignaCore admin role. When the administrator console is unconfigured these routes are unavailable. No additional settings are required. Students and agent keys cannot perform these operations. No student deletion control, bulk clear, permanent erase or background purge is provided.
+
+Routes below are relative to `/admin/students/{student}/tutoring/conversations`. Use the student and conversation UUIDs together.
+
+| Request | Result |
+|---|---|
+| GET `?deleted=false&page=1` | Active summaries by most recent activity. Both query parameters default to the values shown. |
+| GET `?deleted=true&page=1` | Hidden summaries by most recent deletion. Both lists return `items` (up to 20, one-based pages) and `hasMore`. Each summary includes `id`, `title`, `updatedAt`, `deletedAt`, `deletedBy` and `deleteReason`. |
+| DELETE `/{conversation}` | Hide a single conversation. A running attempt on that conversation returns 409. Stop it through the authorized Portal flow or wait for completion or expiry. |
+| POST `/{conversation}/restore` | Restore the same conversation and its references. |
+
+For either mutation, first GET `/admin/keys/session` and return its token in `X-Studia-CSRF` with the session and antiforgery cookies. The optional JSON body accepts `{"reason":"..." }`. Use at most 500 characters of plain text without control characters. Studia takes the actor UUID from the authenticated `sub` claim. An unknown student/conversation pair returns 404. Success and repeated requests for the current state return 204. Each real transition appends one entry with student, conversation, action, actor, time and optional reason to `tutoring_conversation_audit` in the same transaction. Restore clears the current deletion fields and preserves the audit history.
+
+Deletion and admission serialize on the student row. Deletion closes any pending title request, so a callback arriving after restoration cannot overwrite the saved title. Conversation IDs, timestamps, revision, unfinished attempts, ordered photos and chat holds survive. Published reports and extracted mistakes remain independent. Student profile deletion still cascades to the conversation and its audit history.
+
+After commit, Portal and agent lists omit the conversation. Detail, continuation, execution IDs, event replay, retry and photo requests treat it as missing. Each image chunk checks visibility before consulting the cache. The separate chat original route also rejects a hidden owner. Other conversations and jobs can still use their own holds on identical bytes. In-flight reads may finish. Soft deletion cannot recall previously delivered content.
+
 ## Manual history import
 
 No automatic import runs. Verify the student mapping and import each conversation in a transaction.

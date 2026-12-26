@@ -83,7 +83,9 @@ internal static class TutoringEndpoints
             || update.Status == "completed" && string.IsNullOrWhiteSpace(update.Answer))
             return Error(400, "INVALID_REQUEST");
         var saved = await store.SaveAsync(student, id, update.Answer, update.Status, update.ErrorCode, ct);
-        if (saved == TutoringStore.SaveResult.Rejected) return Error(409, "EXECUTION_STATE_CHANGED");
+        if (saved == TutoringStore.SaveResult.Rejected)
+            return await store.ProgressAsync(student, id, ct) == null
+                ? Error(404, "EXECUTION_NOT_FOUND") : Error(409, "EXECUTION_STATE_CHANGED");
         if (saved == TutoringStore.SaveResult.TitleRequested)
             http.Response.Headers["X-Tutoring-Title-Requested"] = "1";
         return Results.NoContent();
@@ -98,8 +100,10 @@ internal static class TutoringEndpoints
         if (result.ExecutionId == Guid.Empty || title != null &&
             (title.Length == 0 || title.Any(char.IsControl) || title.EnumerateRunes().Count() > 80))
             return Error(400, "INVALID_REQUEST");
-        return await store.FinishTitleAsync(student, conversation, result.ExecutionId, title, ct) == 1
-            ? Results.NoContent() : Error(409, "TITLE_STATE_CHANGED");
+        if (await store.FinishTitleAsync(student, conversation, result.ExecutionId, title, ct) == 1)
+            return Results.NoContent();
+        return await store.LatestAsync(student, conversation, ct) == Guid.Empty
+            ? Error(404, "CONVERSATION_NOT_FOUND") : Error(409, "TITLE_STATE_CHANGED");
     }
 
     private static IResult Error(int status, string code) =>

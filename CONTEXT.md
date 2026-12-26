@@ -4,6 +4,8 @@
 
 A **Tutoring Conversation** groups a student's questions, ordered references to Shared Originals, answers and follow-ups across changes of answer agent. It owns one title. Refining the title after the first completed attempt leaves the conversation revision unchanged.
 
+A **Soft-deleted Tutoring Conversation** is hidden from learners and agents. Studia retains its title, attempts, original holds and ordering for administrator recovery. Hiding or restoring it does not advance its revision or modify published analysis reports.
+
 A **Tutoring Attempt** records one admitted question and its outcome. Retrying preserves the earlier attempt and only completed turns advance the conversation revision.
 
 ## Learning analysis archive

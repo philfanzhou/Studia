@@ -4,6 +4,7 @@
 
 | 迁移名称 | 日期 | 说明 |
 |----------|------|------|
+| AddTutoringSoftDeletion | 2026-12-26 | Adds nullable deletion metadata to tutoring_conversation, the tutoring_visible_execution view and [transition audit](../modules/Tutoring.md#administrator-soft-deletion-and-recovery). Existing history remains visible. Downgrade refuses hidden conversations or audit entries. |
 | AddTutoringConversations | 2026-12-26 | Moves each [conversation title](../modules/Tutoring.md#conversation-titles) to its own student-scoped row. Downgrade copies the current title back to all attempts and discards pending title requests. |
 | AddTutoring | 2026-12-25 | Adds [tutoring attempts and ordered references](../modules/Tutoring.md#photo-storage) to shared originals. No history import. Downgrade refuses populated attempts. |
 | LinkExerciseHomework | 2026-12-13 | Adds [exercise homework links](../modules/AnalysisArchive.md#exercise-homework) for new assignments. No backfill. |

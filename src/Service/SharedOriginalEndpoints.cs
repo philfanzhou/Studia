@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Ruoyu.Study.Common.Oss;
@@ -44,6 +45,24 @@ internal static class SharedOriginalEndpoints
     {
         var chat = app.MapGroup("/api/students/{studentId}/conversations/{owner:guid}/originals").AddEndpointFilter(PortalOnly);
         var job = app.MapGroup("/api/students/{studentId}/emenda-jobs/{owner:guid}/originals");
+        // Legacy chat holders may predate Studia conversations. A retained hold on a
+        // hidden Studia conversation must not grant access through this route.
+        chat.AddEndpointFilter(async (invocation, next) =>
+        {
+            var http = invocation.HttpContext;
+            var route = http.Request.RouteValues;
+            if (Guid.TryParse(route["studentId"]?.ToString(), out var student)
+                && Guid.TryParse(route["owner"]?.ToString(), out var owner))
+            {
+                var db = http.RequestServices.GetRequiredService<StudentDbContext>();
+                if (await db.Database.SqlQuery<Guid>($"""
+                    SELECT id AS "Value" FROM tutoring_conversation
+                    WHERE student_id={student} AND id={owner} AND deleted_at IS NOT NULL
+                    """).AnyAsync(http.RequestAborted))
+                    return StudentHttpResponse.NotFound("Original not found.");
+            }
+            return await next(invocation);
+        });
         MapHolder(chat, "chat");
         MapHolder(job, "emenda-job");
     }

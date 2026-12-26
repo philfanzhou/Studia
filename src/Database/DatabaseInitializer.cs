@@ -40,6 +40,7 @@ public static class DatabaseInitializer
             await context.Database.ExecuteSqlRawAsync(AgentKeyStore.Schema, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(TutoringStore.Schema, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(Migrations.AddTutoringConversations.Sql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(Migrations.AddTutoringSoftDeletion.Sql, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         finally
