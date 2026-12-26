@@ -147,11 +147,11 @@ internal static class TutoringEndpoints
         var id = Guid.NewGuid();
         Guid? conversation = null;
         TutorMessage[] questions = [];
+        if (http.Request.Headers.TryGetValue("X-Client-Execution-Id", out var proposed)
+            && (!Guid.TryParseExact(proposed.ToString(), "D", out id) || id.Version != 4))
+            return Error(400, "INVALID_REQUEST");
         if (retry == null)
         {
-            if (http.Request.Headers.TryGetValue("X-Client-Execution-Id", out var proposed)
-                && (!Guid.TryParseExact(proposed.ToString(), "D", out id) || id.Version != 4))
-                return Error(400, "INVALID_REQUEST");
             Submission? body;
             try { body = await http.Request.ReadFromJsonAsync<Submission>(ct); }
             catch (JsonException) { return Error(400, "INVALID_REQUEST"); }

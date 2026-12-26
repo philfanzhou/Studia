@@ -347,8 +347,12 @@ public sealed class TutoringTests
         Assert.Equal(HttpStatusCode.NoContent, (await Save(http, path, admitted.Id, "running", "part")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Save(http, path, admitted.Id, "running", "rewritten")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Save(http, path, admitted.Id, "failed", "partial")).StatusCode);
+        var proposed = Guid.NewGuid();
+        http.DefaultRequestHeaders.Add("X-Client-Execution-Id", proposed.ToString("D"));
         using var retry = await http.PostAsJsonAsync($"{path}/executions/{admitted.Id}/resume", new { });
+        http.DefaultRequestHeaders.Remove("X-Client-Execution-Id");
         var run = (await retry.Content.ReadFromJsonAsync<TutorAdmission>())!;
+        Assert.Equal(proposed, run.Id);
         Assert.Equal("retry", Assert.Single(run.Messages).Content);
         Assert.Equal(HttpStatusCode.NoContent, (await Save(http, path, run.Id)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await http.PostAsJsonAsync($"{path}/executions/{admitted.Id}/resume", new { })).StatusCode);
