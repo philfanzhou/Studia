@@ -28,11 +28,16 @@ function check(group, name, value, label) {
   wrapper.prepend(box);
   $(group).append(wrapper);
 }
-async function api(path, method = "GET", body) {
+function api(path, method, body) {
+  return adminRequest("/admin/keys" + path, method, body);
+}
+async function adminRequest(path, method = "GET", body) {
   const headers = method === "GET" ? {} : {"X-Studia-CSRF":csrf, "Content-Type":"application/json"};
-  const response = await fetch("/admin/keys" + path, {method, headers, body: JSON.stringify(body), cache:"no-store"});
+  const response = await fetch(path, {method, headers, body: JSON.stringify(body), cache:"no-store"});
   if (!response.ok) throw Error(response.status === 401 ? "登录已过期，请刷新页面。" :
-    response.status === 400 ? "请核对授权范围、到期时间或刷新后重试。" : "请求失败，请稍后重试。");
+    response.status === 409 && path.startsWith("/admin/students/") ? "会话正在答疑，请在结束后重试。" :
+    response.status === 404 ? "记录不存在，请刷新后重试。" :
+    response.status === 400 ? "请核对输入内容或刷新后重试。" : "请求失败，请稍后重试。");
   return response.status === 204 ? null : response.json();
 }
 function date(value) { return new Date(value).toLocaleString("zh-CN", {hour12:false}); }
@@ -148,8 +153,124 @@ async function init() {
     $("account").textContent = session.name;
     for (const s of session.subjects) { subjects.set(s.id,s.name); check("subjects","subject",s.id,s.name); }
     for (const [p,title] of Object.entries(scopes)) check("permissions","permission",p,title);
-    $("new").disabled = false;
+    $("chatTab").disabled = $("new").disabled = false;
     await load(1);
   } catch (e) { $("keys").textContent = e.message; }
 }
+
+function showPanel(chat) {
+  $("keyPanel").hidden = chat;
+  $("tutoring").hidden = !chat;
+  $("keyTab").setAttribute("aria-pressed", String(!chat));
+  $("chatTab").setAttribute("aria-pressed", String(chat));
+  $("error").textContent = "";
+  if (chat) $("studentQuery").focus();
+}
+$("keyTab").onclick = () => showPanel(false);
+$("chatTab").onclick = () => showPanel(true);
+
+function tutoringPanel() {
+  let student, searchVersion = 0, listVersion = 0;
+  const root = () => "/admin/students/" + student.id + "/tutoring/conversations";
+  const deleted = () => $("visibility").value === "deleted";
+  const studentLabel = s => s.name + " · 年级 " + s.grade + " · " + s.id.slice(0,8);
+  const pages = (n, more, go) => [
+    ...(n > 1 ? [button("上一页", () => go(n-1))] : []),
+    element("span", "第 " + n + " 页"),
+    ...(more ? [button("下一页", () => go(n+1))] : [])
+  ];
+  function resetStudent() {
+    searchVersion++;
+    listVersion++;
+    student = null;
+    $("catalog").hidden = true;
+    $("matches").replaceChildren();
+    $("chats").replaceChildren();
+    $("notice").textContent = "";
+  }
+  async function find(q, n) {
+    resetStudent();
+    if (!q) return;
+    const version = searchVersion;
+    $("matches").textContent = "正在搜索…";
+    try {
+      const data = await api("/students?q=" + encodeURIComponent(q) + "&page=" + n);
+      if (version !== searchVersion) return;
+      $("matches").replaceChildren();
+      for (const s of data.items) {
+        const choice = button(studentLabel(s), () => {
+          for (const el of $("matches").querySelectorAll("[aria-pressed]"))
+            el.setAttribute("aria-pressed", String(el === choice));
+          student = s;
+          $("learner").textContent = studentLabel(s);
+          $("visibility").value = "active";
+          $("catalog").hidden = false;
+          loadChats(1);
+        });
+        choice.setAttribute("aria-pressed", "false");
+        $("matches").append(choice);
+      }
+      if (!data.items.length) $("matches").textContent = "未找到匹配的学生";
+      if (n > 1 || data.hasMore) $("matches").append(...pages(n, data.hasMore, p => find(q, p)));
+    } catch (e) { if (version === searchVersion) $("matches").textContent = e.message; }
+  }
+  function card(item, n) {
+    const node = element("section", ""), row = element("div", "", "row");
+    const action = button(item.deletedAt ? "恢复" : "软删除", () => confirmChange(item, n));
+    action.className = item.deletedAt ? "primary" : "danger";
+    row.append(element("h2", item.title || "未命名会话", "spacer"), action);
+    node.append(row, element("small", "更新于 " + date(item.updatedAt) + " · " + item.id));
+    if (item.deletedAt) {
+      node.append(element("div", "删除于 " + date(item.deletedAt) + " · 操作人 " + item.deletedBy, "muted"));
+      if (item.deleteReason) node.append(element("div", "删除原因：" + item.deleteReason));
+    }
+    return node;
+  }
+  async function loadChats(n, message = "") {
+    const version = ++listVersion;
+    $("notice").textContent = message;
+    $("chats").textContent = "正在读取会话…";
+    $("chatPages").replaceChildren();
+    try {
+      const data = await adminRequest(root() + "?deleted=" + deleted() + "&page=" + n);
+      if (version !== listVersion) return;
+      if (!data.items.length && n > 1) return loadChats(n-1, message);
+      $("chats").replaceChildren(...data.items.map(item => card(item, n)));
+      if (!data.items.length) $("chats").append(element("section", deleted() ? "没有已删除的会话。" : "没有正常会话。"));
+      if (n > 1 || data.hasMore) $("chatPages").append(...pages(n, data.hasMore, loadChats));
+    } catch (e) { if (version === listVersion) $("chats").textContent = e.message; }
+  }
+  function confirmChange(item, n) {
+    const restore = !!item.deletedAt, action = restore ? "恢复" : "软删除";
+    const url = root() + "/" + item.id + (restore ? "/restore" : "");
+    $("changeTitle").textContent = action + "答疑会话";
+    $("changeChat").textContent = item.title || "未命名会话";
+    $("changeDetails").textContent = studentLabel(student) + " · " + item.id;
+    $("changeHint").textContent = restore ? "恢复后，学生和已授权的 Agent 将可以再次查看此会话。" :
+      "学生和 Agent 将无法再查看此会话及其图片。可在「已删除」中恢复。";
+    $("confirmChange").textContent = "确认" + action;
+    $("confirmChange").className = restore ? "primary" : "danger";
+    $("reason").value = "";
+    $("changeError").textContent = "";
+    $("changeForm").onsubmit = async e => {
+      e.preventDefault();
+      if ($("confirmChange").disabled) return;
+      $("confirmChange").disabled = $("cancelChange").disabled = $("reason").disabled = true;
+      try {
+        await adminRequest(url, restore ? "POST" : "DELETE", {reason:$("reason").value.trim()});
+        $("change").close();
+        loadChats(n, restore ? "已恢复，可在「正常会话」中查看。" : "已软删除，可在「已删除」中恢复。");
+      } catch (err) { $("changeError").textContent = err.message; }
+      finally { $("confirmChange").disabled = $("cancelChange").disabled = $("reason").disabled = false; }
+    };
+    $("change").showModal();
+    $("cancelChange").focus();
+  }
+  $("change").oncancel = e => { if ($("confirmChange").disabled) e.preventDefault(); };
+  $("cancelChange").onclick = () => $("change").close();
+  $("findStudent").onsubmit = e => { e.preventDefault(); find($("studentQuery").value.trim(), 1); };
+  $("studentQuery").oninput = resetStudent;
+  $("visibility").onchange = $("reloadChats").onclick = () => loadChats(1);
+}
+tutoringPanel();
 init();
