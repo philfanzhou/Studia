@@ -86,7 +86,7 @@ public interface IStudentUserMappingRepository
     Task AddRangeAsync(List<StudentUserMappingModel> models);
     Task<bool> DeleteAsync(Guid studentId, string userId);
     Task<List<StudentUserMappingModel>> GetByStudentIdAsync(Guid studentId);
-    Task<List<StudentUserMappingModel>> GetByUserIdAsync(string userId);
+    Task<List<StudentProfileModel>> GetProfilesByUserIdAsync(string userId);
     Task<bool> ExistsAsync(Guid studentId, string userId);
     Task<int> CountByStudentIdAsync(Guid studentId);
     Task DeleteByStudentIdAsync(Guid studentId);
@@ -130,12 +130,7 @@ public StudentUserMappingDomainService(
 
 ### 查询用户下的学生列表 (`GetStudentsByUserIdAsync`)
 
-1. 调用 `_mappingRepository.GetByUserIdAsync(userId)` 获取该用户的所有映射（按 `IsDefault` 降序排列）。
-2. 遍历每个映射：
-   - 调用 `_profileRepository.GetByIdAsync(mapping.StudentId)` 获取学生档案。
-   - 调用 `_mappingRepository.GetByStudentIdAsync(mapping.StudentId)` 获取该学生的所有关联用户ID。
-   - 设置 `profile.UserIds` 和 `profile.IsDefault`。
-3. 返回学生档案列表。
+The mapping repository projects linked profiles, all associated user IDs and the calling account’s default flag in one read-only query. It filters by the calling account before joining profiles and orders by default first, then student ID. No result survives the request.
 
 ### 设置默认学生 (`SetDefaultStudentAsync`)
 

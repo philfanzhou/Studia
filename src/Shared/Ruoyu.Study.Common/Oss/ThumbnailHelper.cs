@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Collections.Generic;
@@ -106,32 +108,49 @@ public static class ThumbnailHelper
         int expirySeconds = 3600,
         ILogger? logger = null)
     {
-        var thumbnailPath = GetThumbnailPath(objectPath, size);
-
-        // 检查缓存
-        if (await ossService.ObjectExistsAsync(thumbnailPath))
-        {
-            var cachedUrl = await ossService.GetPresignedUrlAsync(thumbnailPath, expirySeconds);
-            return (cachedUrl, expirySeconds);
-        }
-
-        // 生成缩略图
+        // Share only preparation, never a signed URL or a completed cache entry.
+        var pending = InFlight.GetOrCreateValue(ossService);
+        var key = (objectPath, size);
+        var work = pending.GetOrAdd(key, _ => new Lazy<Task<(string Path, bool Generated)>>(PrepareAsync));
+        var (path, generated) = await work.Value;
         try
         {
-            using var originalStream = await ossService.DownloadAsync(objectPath);
-            await GenerateThumbnailAsync(originalStream, objectPath, size, ossService);
-
-            var thumbnailUrl = await ossService.GetPresignedUrlAsync(thumbnailPath, expirySeconds);
-            return (thumbnailUrl, expirySeconds);
+            return (await ossService.GetPresignedUrlAsync(path, expirySeconds), expirySeconds);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (generated)
         {
-            // 缩略图生成失败：降级返回原图
-            logger?.LogWarning(ex, "Thumbnail generation failed for {Path}, size={Size}, falling back to original", objectPath, size);
-            var fallbackUrl = await ossService.GetPresignedUrlAsync(objectPath, expirySeconds);
-            return (fallbackUrl, expirySeconds);
+            logger?.LogWarning(ex, "Unable to sign thumbnail, falling back to original");
+            return (await ossService.GetPresignedUrlAsync(objectPath, expirySeconds), expirySeconds);
+        }
+
+        async Task<(string Path, bool Generated)> PrepareAsync()
+        {
+            try
+            {
+                var thumbnailPath = GetThumbnailPath(objectPath, size);
+                if (await ossService.ObjectExistsAsync(thumbnailPath)) return (thumbnailPath, false);
+
+                await GenerationSlots.WaitAsync();
+                try
+                {
+                    using var originalStream = await ossService.DownloadAsync(objectPath);
+                    return (await GenerateThumbnailAsync(originalStream, objectPath, size, ossService), true);
+                }
+                catch (Exception ex)
+                {
+                    logger?.LogWarning(ex, "Thumbnail generation failed for {Path}, size={Size}, falling back to original", objectPath, size);
+                    return (objectPath, false);
+                }
+                finally { GenerationSlots.Release(); }
+            }
+            finally { pending.TryRemove(key, out _); }
         }
     }
+
+    // Limit simultaneous original downloads and decoded pixel buffers, including distinct cache misses.
+    private static readonly SemaphoreSlim GenerationSlots = new(Math.Clamp(Environment.ProcessorCount, 1, 4));
+    private static readonly ConditionalWeakTable<IOssService,
+        ConcurrentDictionary<(string Path, string Size), Lazy<Task<(string Path, bool Generated)>>>> InFlight = new();
 
     /// <summary>
     /// 根据路径前缀推断 OssBucket

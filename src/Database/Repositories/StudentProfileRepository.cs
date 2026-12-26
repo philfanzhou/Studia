@@ -58,7 +58,7 @@ public class StudentProfileRepository : IStudentProfileRepository
 
     public async Task<(List<StudentProfileModel> Items, int TotalCount)> ListAsync(string? nameFilter, Grade? gradeFilter, int page, int pageSize)
     {
-        var query = _dbContext.StudentProfiles.AsQueryable();
+        var query = _dbContext.StudentProfiles.AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(nameFilter))
             query = query.Where(s => s.Name.Contains(nameFilter));
@@ -68,13 +68,20 @@ public class StudentProfileRepository : IStudentProfileRepository
 
         var totalCount = await query.CountAsync().ConfigureAwait(false);
 
-        var entities = await query
-            .OrderByDescending(s => s.CreatedAt)
+        var items = await query
+            .OrderByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
             .Skip(PageOffset.FromPage(page, pageSize))
             .Take(pageSize)
-            .ToListAsync().ConfigureAwait(false);
-
-        var items = entities.Select(ToModel).ToList();
+            .Select(s => new StudentProfileModel
+            {
+                Id = s.Id,
+                Name = s.Name,
+                Grade = (Grade)s.Grade,
+                CreatedAt = s.CreatedAt,
+                UpdatedAt = s.UpdatedAt,
+                UserIds = _dbContext.StudentUserMappings.Where(link => link.StudentId == s.Id)
+                    .Select(link => link.UserId).ToList()
+            }).ToListAsync().ConfigureAwait(false);
 
         return (items, totalCount);
     }
