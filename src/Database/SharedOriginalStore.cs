@@ -80,17 +80,19 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
 
     private async Task VerifyAsync(string key, byte[] expected, CancellationToken ct)
     {
-        using var stream = await oss.DownloadAsync(key);
-        var block = new byte[ReadBufferBytes];
-        var offset = 0;
-        int read;
-        while ((read = await stream.ReadAsync(block, ct)) != 0)
+        await oss.ReadObjectAsync(key, async (stream, token) =>
         {
-            if (read > expected.Length - offset || !block.AsSpan(0, read).SequenceEqual(expected.AsSpan(offset, read)))
-                throw new IOException("Original content mismatch.");
-            offset += read;
-        }
-        if (offset != expected.Length) throw new IOException("Original content mismatch.");
+            var block = new byte[ReadBufferBytes];
+            var offset = 0;
+            int read;
+            while ((read = await stream.ReadAsync(block, token)) != 0)
+            {
+                if (read > expected.Length - offset || !block.AsSpan(0, read).SequenceEqual(expected.AsSpan(offset, read)))
+                    throw new IOException("Original content mismatch.");
+                offset += read;
+            }
+            if (offset != expected.Length) throw new IOException("Original content mismatch.");
+        }, ct);
     }
 
     internal async Task<OriginalDescriptor> HoldAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct)
@@ -119,9 +121,12 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
 
     internal async Task<byte[]> VerifiedBytesAsync(OriginalDescriptor image, CancellationToken ct)
     {
-        using var stream = await oss.DownloadAsync(image.ObjectKey);
-        var bytes = await ReadBoundedAsync(stream, MaxBytes, ct, image.ByteLength);
-        if (bytes.Length != image.ByteLength || Hash(bytes) != image.Sha256) throw new IOException("Original content mismatch.");
+        byte[]? bytes = null;
+        await oss.ReadObjectAsync(image.ObjectKey, async (stream, token) =>
+        {
+            bytes = await ReadBoundedAsync(stream, MaxBytes, token, image.ByteLength);
+        }, ct);
+        if (bytes == null || bytes.Length != image.ByteLength || Hash(bytes) != image.Sha256) throw new IOException("Original content mismatch.");
         return bytes;
     }
 
