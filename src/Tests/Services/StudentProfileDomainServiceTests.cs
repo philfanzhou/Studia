@@ -218,20 +218,10 @@ public class StudentProfileDomainServiceTests
             new StudentProfileModel { Id = profileId1, Name = "Student1", Grade = Grade.Middle1 },
             new StudentProfileModel { Id = profileId2, Name = "Student2", Grade = Grade.High1 }
         };
-        var mappings1 = new List<StudentUserMappingModel>
-        {
-            new StudentUserMappingModel { StudentId = profileId1, UserId = "user1" }
-        };
-        var mappings2 = new List<StudentUserMappingModel>
-        {
-            new StudentUserMappingModel { StudentId = profileId2, UserId = "user2" },
-            new StudentUserMappingModel { StudentId = profileId2, UserId = "user3" }
-        };
-
+        profiles[0].UserIds = ["user1"];
+        profiles[1].UserIds = ["user2", "user3"];
         _mockProfileRepo.Setup(r => r.ListAsync(null, null, 1, 10))
             .ReturnsAsync((profiles, 2));
-        _mockMappingRepo.Setup(r => r.GetByStudentIdAsync(profileId1)).ReturnsAsync(mappings1);
-        _mockMappingRepo.Setup(r => r.GetByStudentIdAsync(profileId2)).ReturnsAsync(mappings2);
 
         var (items, totalCount) = await _service.ListAsync(null, null, 1, 10);
 
@@ -239,6 +229,7 @@ public class StudentProfileDomainServiceTests
         Assert.Equal(2, items.Count);
         Assert.Single(items[0].UserIds);
         Assert.Equal(2, items[1].UserIds.Count);
+        _mockMappingRepo.VerifyNoOtherCalls();
     }
 
 }

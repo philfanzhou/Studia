@@ -62,25 +62,8 @@ public class StudentUserMappingDomainService
         return mappings.Select(m => m.UserId).ToList();
     }
 
-    public async Task<List<StudentProfileModel>> GetStudentsByUserIdAsync(string userId)
-    {
-        var mappings = await _mappingRepository.GetByUserIdAsync(userId).ConfigureAwait(false);
-        var profiles = new List<StudentProfileModel>();
-
-        foreach (var mapping in mappings)
-        {
-            var profile = await _profileRepository.GetByIdAsync(mapping.StudentId).ConfigureAwait(false);
-            if (profile != null)
-            {
-                var userMappings = await _mappingRepository.GetByStudentIdAsync(mapping.StudentId).ConfigureAwait(false);
-                profile.UserIds = userMappings.Select(m => m.UserId).ToList();
-                profile.IsDefault = mapping.IsDefault;
-                profiles.Add(profile);
-            }
-        }
-
-        return profiles;
-    }
+    public Task<List<StudentProfileModel>> GetStudentsByUserIdAsync(string userId)
+        => _mappingRepository.GetProfilesByUserIdAsync(userId);
 
     public async Task<bool> SetDefaultStudentAsync(Guid studentId, string userId)
     {

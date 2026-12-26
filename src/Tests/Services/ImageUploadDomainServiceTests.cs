@@ -139,11 +139,14 @@ public class ImageUploadDomainServiceTests : TestBase
         var hash1 = ComputeSha256Hash(image1);
         var hash3 = "nonexistent_hash";
 
-        var results = await _service.CheckImagesExistAsync("student-1", new List<string> { hash1, hash3 });
+        var results = await _service.CheckImagesExistAsync("student-1", new List<string> { hash1, hash3, hash1 });
 
-        Assert.Equal(2, results.Count);
+        Assert.Equal(3, results.Count);
         Assert.True(results[0].Exists);
         Assert.False(results[1].Exists);
+        Assert.True(results[2].Exists);
+        Assert.Equal(2, results[2].ImageIndex);
+        Assert.Equal(results[0].UploadRecordId, results[2].UploadRecordId);
     }
 
     [Fact]

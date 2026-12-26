@@ -20,6 +20,6 @@ public static partial class OssHttpEndpoints
             return Task.FromResult(Results.Unauthorized());
         if (homework == Guid.Empty || student == Guid.Empty || part == Guid.Empty)
             return Task.FromResult(Results.BadRequest());
-        return GetHomeworkImageContent($"uploads/homework/{homework:D}/{student:D}/{part:N}.jpg", storage);
+        return GetHomeworkImageContent($"uploads/homework/{homework:D}/{student:D}/{part:N}.jpg", storage, http);
     }
 }
