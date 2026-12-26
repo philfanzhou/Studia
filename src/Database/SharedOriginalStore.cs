@@ -77,10 +77,18 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
     internal async Task<OriginalDescriptor> HoldAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var image = await HoldInTransactionAsync(student, kind, owner, bytes, ct);
+        await tx.CommitAsync(ct);
+        return image;
+    }
+
+    // The tutoring admission owns this transaction, including the execution and all image positions.
+    internal async Task<OriginalDescriptor> HoldInTransactionAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct)
+    {
+        if (db.Database.CurrentTransaction == null) throw new InvalidOperationException("An original hold requires a transaction.");
         await LockStudentAsync(student, ct);
         var image = await RegisterLockedAsync(student, bytes, ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO original_hold VALUES ({image.ImageId},{kind},{owner}) ON CONFLICT DO NOTHING", ct);
-        await tx.CommitAsync(ct);
         return image;
     }
 

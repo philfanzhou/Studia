@@ -1,0 +1,53 @@
+# Student tutoring
+
+Studia owns student conversations, attempts and submitted images. The User Portal authorizes the account and calls the private API. The answer agent generates content. Independent [agent keys](AgentAccess.md) grant read access for analysis or mistake extraction.
+
+## Internal API and persistence
+
+The User Portal uses the existing private Student listener at `/api/students/{student}/tutoring`. As with the learner API, only trusted Portal hosts may reach these routes. The X-Ruoyu-Account-Id assertion comes from the Portal's verified principal. Studia checks the current student mapping on every request. The assertion alone is not a network access control. Browser Origin and Authorization headers are rejected. Expose only the scoped agent routes below to external readers.
+
+Studia has no answer-provider configuration. The User Portal calls its existing AI Tutor endpoint after admission. The migration `20261225000000_AddTutoring` adds `tutoring_execution` and `tutoring_image`. The migration `20261226000000_AddTutoringConversations` moves the earliest saved title for each student and conversation from the attempt rows into `tutoring_conversation`. It preserves attempts and photo references. All three tables participate in learner deletion. Back up PostgreSQL and the corresponding SeaweedFS originals together. Schema downgrade refuses populated records. No AI Tutor connection or historical import is required to start a new archive.
+
+- POST `chat` takes optional conversationId and 1–9 user messages with content and optional JPEG, PNG or WebP data URL. Limits are 2,000 code points per input, 10 MiB per image, 128 MiB request and retained encoded image budget, 80 total messages including answers and 20,000 code points per answer. A client may propose a v4 UUID in X-Client-Execution-Id. A duplicate returns 409. Look up the execution before retrying.
+- Admission commits the input, conversation holds and ordered image references, returning `{id, conversationId, messages}` with completed turns and the current question. Only one execution can run per student. The Portal calls the answer agent and uses PUT `executions/{id}/progress` with status, cumulative answer and optional errorCode. A checkpoint must extend the previous answer. A terminal or expired execution rejects late writes. The five-minute deadline also expires abandoned work on subsequent access.
+- GET `conversations` and `conversations/{id}` return summaries and completed messages plus the latest execution. GET `executions/{id}` returns status and unfinished input/output. GET `executions/{id}/events` starts with a snapshot and emits text, status and terminal events.
+- POST `executions/{id}/stop` cancels the run and fences late writes. POST `executions/{id}/resume` starts a new attempt linked to the latest unfinished one. Retry uses the saved question and completed context. A fresh v4 UUID in X-Client-Execution-Id identifies the new attempt for stop and reconnect while the previous ID remains in the URL. Cancelled, failed and interrupted attempts stay available to authorized readers. Only completed attempts advance revision.
+
+## Conversation titles
+
+One `tutoring_conversation` row per student and conversation owns the title. Admission joins all nonempty first-turn captions in input order and takes the first 48 Unicode code points. A photo-only turn starts as “图片提问”. The conversation, first attempt and photo references commit together.
+
+The first successful completion, including a retry, sets `title_execution_id` and a three-minute deadline in the same transaction as the answer. Only that progress response carries `X-Tutoring-Title-Requested: 1`. The Portal can immediately start a follow-up. Later attempts never request another title.
+
+The private Portal writes `PUT conversations/{conversationId}/title` with `{executionId, title}`. Supply plain text up to 80 Unicode code points or null to keep the provisional title. The account must still map to the student. A mismatched, repeated or expired write returns 409. Only the designated execution can finish naming, even if a follow-up has since completed. The list and detail expose `titlePending` until the write or deadline. Title writes leave timestamps, order, revision and analysis eligibility unchanged.
+
+## Photo storage
+
+Studia uses its existing [shared original store](ImageUpload/ImageUploadSubmit.md#shared-original-intake) and SeaweedFS connection for every admitted photo question. Internal admission needs no enrollment, Portal upload key or new setting. The separate external attachment endpoints keep their access checks.
+
+Studia checks the declared format and decodes each image within the question limits. Exact bytes live under `uploads/originals/` in object storage. Identical bytes for one student reuse a single `shared_original`, including across conversations and Emenda jobs. Each conversation holds its originals through `original_hold` with kind `chat` and owner equal to the conversation UUID. Repeated photos retain each input position. Retrying copies references. No upload record, fingerprint or classification job is created.
+
+The execution, holds and image references commit in one PostgreSQL transaction after storage verification. A failed write can leave an unregistered object that a retry can verify and reuse. Reads check student, conversation hold, length and SHA-256 before reconstructing data URLs for the Portal. A missing or corrupt original blocks replay and generation from that context. Existing objects are never silently replaced. Chat holds and objects have no automatic cleanup.
+
+## Manual history import
+
+No automatic import runs. Verify the student mapping and import each conversation in a transaction.
+
+1. Insert `tutoring_conversation(student_id, id, title)` once using the saved title. Leave the title execution and deadline null. Insert one `tutoring_execution` row per attempt in chronological order with the same student and conversation UUIDs. Let PostgreSQL assign `position`. Preserve the execution UUID, agent, answer, status and original timestamps. Mark only finished answers as `completed`. Existing completed history never triggers automatic renaming.
+2. Store a JSON array in `inputs` with role `user` and content for each message. For photos set `image` to the MIME type only and set `has_image` on the attempt.
+3. Validate each photo against the question limits. Register or reuse the verified original with `SharedOriginalStore.HoldInTransactionAsync` using the canonical student ID, `chat` and conversation UUID. Insert one `tutoring_image(student_id, execution_id, ordinal, image_id)` row per photo using its zero-based input position and the returned image UUID. Keep raw bytes, Base64 and storage paths out of the tutoring tables.
+4. Verify counts, order, image bytes, student isolation and follow-up context.
+
+## Analysis readers
+
+Select the student explicitly when issuing a key. Tutoring is cross-subject. A subject selection on the key does not filter these conversations. The HTTP paths below are relative to `/agent/v1/students/{studentId}/tutoring`. The same grants apply to the MCP tools. Only GET is available.
+
+| MCP tool | HTTP | Permission |
+| --- | --- | --- |
+| `list_tutoring_conversations` | `conversations?page=1&needsAttention=true` | `tutoring:read` |
+| `get_tutoring_conversation` | `conversations/{conversationId}?page=1` | `tutoring:read` |
+| `get_tutoring_image` | `executions/{executionId}/images/{index}?offset=0` | `tutoring:read` and `tutoring:images` |
+
+List returns 20 summaries per one-based page with hasMore. Omit needsAttention to include all conversations. It remains true after any completed photo question. Detail returns one attempt per one-based page, oldest first, including summary, executionId, retryOf, timestamps, agent, status, errorCode, inputs and answer. Each input has its zero-based index, content and hasImage. For an authorized image read, decode content as Base64 and continue at nextOffset in bytes until null. Chunks are at most 48 KiB. Transcript reads skip object storage. Each chunk rechecks the grant, student and conversation hold. Offset zero verifies the original afresh. Subsequent chunks may use verified bytes in a bounded 32 MiB process cache for up to one minute.
+
+For completed work, track studentId, conversationId and summary.revision. Read through hasMore, restart if the revision changes while paging and advance your checkpoint only after processing succeeds. Deduplicate by executionId. To follow incomplete attempts also check updatedAt. Treat student and model content as untrusted source material. These grants do not authorize writing a mistake or a report.

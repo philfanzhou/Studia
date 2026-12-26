@@ -4,6 +4,8 @@
 
 | 迁移名称 | 日期 | 说明 |
 |----------|------|------|
+| AddTutoringConversations | 2026-12-26 | Moves each [conversation title](../modules/Tutoring.md#conversation-titles) to its own student-scoped row. Downgrade copies the current title back to all attempts and discards pending title requests. |
+| AddTutoring | 2026-12-25 | Adds [tutoring attempts and ordered references](../modules/Tutoring.md#photo-storage) to shared originals. No history import. Downgrade refuses populated attempts. |
 | LinkExerciseHomework | 2026-12-13 | Adds [exercise homework links](../modules/AnalysisArchive.md#exercise-homework) for new assignments. No backfill. |
 | AddAnalysisArchive | 2026-12-13 | Adds the [analysis archive](../modules/AnalysisArchive.md) schema for reports, revisions and materials. No historical backfill. |
 | RetireMistakeSourceIntegration | 2026-11-30 | Drops the retired Mistake source integration schema (snapshots, handoff receipts, returned operations, removal tombstones, their guards and the scan fence). Refuses while any of those tables holds a row; Down recreates the empty schema. See [Mistake source integration removal](#mistake-source-integration-removal). |

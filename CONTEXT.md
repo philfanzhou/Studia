@@ -1,5 +1,11 @@
 # Learner
 
+## Tutoring
+
+A **Tutoring Conversation** groups a student's questions, ordered references to Shared Originals, answers and follow-ups across changes of answer agent. It owns one title. Refining the title after the first completed attempt leaves the conversation revision unchanged.
+
+A **Tutoring Attempt** records one admitted question and its outcome. Retrying preserves the earlier attempt and only completed turns advance the conversation revision.
+
 ## Learning analysis archive
 
 An **Exercise homework link** identifies one ordinary Exercita assignment made from one learner-visible exercise PDF in a particular revision. A reservation supports retry and only a confirmed link identifies assigned work.

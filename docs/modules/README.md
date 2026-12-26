@@ -1,5 +1,7 @@
 # 功能索引
 
+- [Student tutoring](./Tutoring.md) covers conversations, answer generation and authorized analysis.
+
 - [Learning analysis archive](./AnalysisArchive.md) covers scoped imports, version retrieval and materials.
 
 | 业务域 | 功能点入口 |

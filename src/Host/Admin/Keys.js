@@ -1,6 +1,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const scopes = {
+  "tutoring:read":"答疑记录（全部学科）", "tutoring:images":"答疑原图（需答疑记录权限）",
   "students:read":"学生基本信息", "reports:read":"读取报告", "reports:materials":"读取附件",
   "reports:private":"私密证据", "reports:write":"写入报告", "listening:read":"听课记录"
 };
@@ -112,6 +113,9 @@ $("issue").onsubmit = async e => {
   }
   if (data.permissions.some(p => ["reports:private","reports:materials"].includes(p)) && !data.permissions.includes("reports:read")) {
     $("formError").textContent = "私密证据和附件权限需要同时勾选读取报告。"; return;
+  }
+  if (data.permissions.includes("tutoring:images") && !data.permissions.includes("tutoring:read")) {
+    $("formError").textContent = "答疑原图权限需要同时勾选答疑记录。"; return;
   }
   $("save").disabled = true;
   try {
