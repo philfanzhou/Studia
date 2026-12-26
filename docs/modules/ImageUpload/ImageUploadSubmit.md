@@ -1,10 +1,12 @@
 # Shared originals and historical upload records
 
-Emenda owns new worksheet uploads. Student stores exact original bytes for enrolled students and serves them only to the conversation or Emenda job that holds them. Attaching an original does not create or append a Student upload record, write a legacy fingerprint, or enqueue classification.
+Emenda owns new worksheet uploads. Student stores exact original bytes by student and serves them only to the conversation or Emenda job that holds them. Attaching an original does not create or append a Student upload record, write a legacy fingerprint, or enqueue classification.
 
 ## Shared original intake
 
-`SharedOriginals:EnabledStudents:<index>` lists exact student IDs allowed to attach new originals; the default is empty. Keep the Portal cohort in sync. Removing a student from the cohort stops new attachments, not reads of existing holds. See [ADR-0036](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0036-shared-student-originals.md).
+[Studia tutoring](../Tutoring.md#photo-storage) registers chat holds internally during admission for all authorized students. It uses the same store and requires no enrollment.
+
+For the external attachment routes below, `SharedOriginals:EnabledStudents:<index>` lists the allowed student IDs. The default list is empty. Keep the Portal cohort in sync. Removing a student from the cohort stops new attachments, not reads of existing holds. See [ADR-0036](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0036-shared-student-originals.md).
 
 | Holder | Attach | Read and release |
 |---|---|---|

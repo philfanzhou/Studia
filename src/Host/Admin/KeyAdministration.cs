@@ -178,9 +178,10 @@ internal static class KeyAdministration
             || request.Protocols is not { Length: > 0 and <= 2 } || request.Protocols.Any(p => p is not ("mcp" or "http"))
             || request.Students is not { Length: > 0 and <= 100 } || request.Students.Contains(Guid.Empty)
             || request.Subjects is not { Length: > 0 and <= 9 } || !request.Subjects.All(SubjectConstants.IsValid)
-            || request.Permissions is not { Length: > 0 and <= 6 }
+            || request.Permissions is not { Length: > 0 and <= 8 }
             || request.Permissions.Any(p => p is not ("students:read" or "reports:read" or "reports:private"
-                or "reports:materials" or "reports:write" or "listening:read"))
+                or "reports:materials" or "reports:write" or "listening:read" or "tutoring:read" or "tutoring:images"))
+            || request.Permissions.Contains("tutoring:images") && !request.Permissions.Contains("tutoring:read")
             || (request.Permissions.Contains("reports:private") || request.Permissions.Contains("reports:materials"))
                 && !request.Permissions.Contains("reports:read")
             || request.ExpiresAt <= DateTimeOffset.UtcNow)

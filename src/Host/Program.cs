@@ -10,6 +10,7 @@ using Ruoyu.Study.Student.Domain.Repositories;
 using Ruoyu.Study.Student.Domain.Services;
 using Ruoyu.Study.Student.Host.Admin;
 using Ruoyu.Study.Student.Host.Agents;
+using Ruoyu.Study.Student.Host.Tutoring;
 using Ruoyu.Study.Student.Host.Services;
 using Ruoyu.Study.Student.Host.Services.ImageUpload;
 using Ruoyu.Study.Student.Service;
@@ -39,6 +40,7 @@ builder.WebHost.ConfigureKestrel(options =>
 
 builder.Services.AddMistakeIntegrationAuthentication(builder.Configuration);
 builder.Services.AddStudiaAgents();
+builder.Services.AddTutoring();
 builder.Services.AddKeyAdministration(builder.Configuration);
 
 var fallbackConnectionString = builder.Configuration.GetConnectionString("StudentDb");
@@ -162,6 +164,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStudiaAgents();
+app.MapTutoring();
 app.MapKeyAdministration();
 app.MapStudentHttpEndpoints();
 app.MapAdminStudentDirectory();

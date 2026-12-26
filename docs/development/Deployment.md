@@ -1,5 +1,7 @@
 # 部署与运维
 
+- [Student tutoring storage and private API](../modules/Tutoring.md#internal-api-and-persistence)
+
 - [MCP 接入、SignaCore 管理员登录与密钥管理](../modules/AgentAccess.md)
 - [Analysis archive credentials and scopes](../modules/AnalysisArchive.md#access)
 

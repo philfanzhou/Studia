@@ -28,6 +28,7 @@ using Ruoyu.Study.Student.Service;
 using Xunit;
 using Ruoyu.Study.Student.Host.Admin;
 using Ruoyu.Study.Student.Host.Agents;
+using Ruoyu.Study.Student.Host.Tutoring;
 
 using Microsoft.AspNetCore.Http;
 
@@ -154,6 +155,7 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
         };
         builder.Configuration.AddInMemoryCollection(config);
         builder.Services.AddSharedOriginals();
+        builder.Services.AddTutoring();
         builder.Services.AddMistakeIntegrationAuthentication(builder.Configuration);
         builder.Services.AddDbContext<StudentDbContext>(options => options.UseNpgsql(Connection));
         builder.Services.AddScoped<IImageUploadRecordRepository, ImageUploadRecordRepository>();
@@ -196,6 +198,7 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
             App.MapKeyAdministration();
         }
         App.MapAnalysisArchive();
+        App.MapTutoring();
         App.MapAdminStudentDirectory(); App.MapStudentHttpEndpoints(); App.MapImageUploadHttpEndpoints(); App.MapSharedOriginalEndpoints(); App.MapOssHttpEndpoints(); await App.StartAsync();
         var handler = CreateTrustedHandler();
         Client = new HttpClient(handler) { BaseAddress = new Uri(App.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()), Timeout = TimeSpan.FromSeconds(40) };

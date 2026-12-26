@@ -13,6 +13,9 @@ internal static class AgentAccess
     private static readonly Dictionary<string, string> Required = new()
     {
         ["list_students"] = "students:read",
+        ["list_tutoring_conversations"] = "tutoring:read",
+        ["get_tutoring_conversation"] = "tutoring:read",
+        ["get_tutoring_image"] = "tutoring:images",
         ["get_student_context"] = "students:read",
         ["list_analysis_reports"] = "reports:read",
         ["get_analysis_report"] = "reports:read",
@@ -26,7 +29,8 @@ internal static class AgentAccess
 
     internal static bool Allows(AgentKey key, string name) =>
         Required.TryGetValue(name, out var scope) && key.Has(scope)
-        && (scope != "reports:materials" || key.Has("reports:read"));
+        && (scope != "reports:materials" || key.Has("reports:read"))
+        && (scope != "tutoring:images" || key.Has("tutoring:read"));
 
     internal static AgentKey Current(IServiceProvider? services) =>
         services?.GetRequiredService<IHttpContextAccessor>().HttpContext?.Features.Get<AgentKey>()
@@ -36,9 +40,12 @@ internal static class AgentAccess
     {
         services.AddHttpContextAccessor();
         services.AddScoped<StudentTools>();
+        services.AddScoped<TutoringTools>();
+        services.AddSingleton<TutoringImageChunks>();
         services.AddMcpServer()
             .WithHttpTransport(o => o.Stateless = true)
             .WithTools<StudentTools>()
+            .WithTools<TutoringTools>()
             .WithTools<ReportTools>()
             .WithRequestFilters(filters =>
             {
@@ -101,6 +108,12 @@ internal static class AgentAccess
             catch (TextbookAudioException e) { return Results.StatusCode(e.Status); }
         });
         http.MapGet("/", (StudentTools tools, CancellationToken ct) => tools.List(ct));
+        http.MapGet("/{id:guid}/tutoring/conversations", (Guid id, int? page, bool? needsAttention, TutoringTools tools, CancellationToken ct)
+            => tools.List(id, ct, needsAttention, page ?? 1));
+        http.MapGet("/{id:guid}/tutoring/conversations/{conversationId:guid}", (Guid id, Guid conversationId,
+            int? page, TutoringTools tools, CancellationToken ct) => tools.Detail(id, conversationId, ct, page ?? 1));
+        http.MapGet("/{id:guid}/tutoring/executions/{executionId:guid}/images/{index:int}", (Guid id, Guid executionId,
+            int index, int? offset, TutoringTools tools, CancellationToken ct) => tools.Image(id, executionId, index, ct, offset ?? 0));
         http.MapGet("/{id:guid}", (Guid id, StudentTools tools, CancellationToken ct) => tools.Context(id, ct));
         http.MapGet("/{id:guid}/listening-calendar", (Guid id, string? month, StudentTools tools, CancellationToken ct)
             => tools.Calendar(id, ct, month));
