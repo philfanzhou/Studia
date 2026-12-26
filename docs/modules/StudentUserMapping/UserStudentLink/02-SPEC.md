@@ -28,7 +28,7 @@
 - AC-FR-05：调用 `GetUserIdsByStudentIdAsync(studentId)` 返回所有关联的 `UserId` 列表；无关联时返回空列表。
 - AC-FR-06：调用 `GetStudentsByUserIdAsync(userId)` 返回学生档案列表，每个档案的 `UserIds` 包含该学生的所有关联用户，`IsDefault` 反映当前映射的默认标记。
 - AC-FR-07：先设置 `(studentA, user1)` 为默认，再设置 `(studentB, user1)` 为默认后，`(studentA, user1)` 的 `IsDefault` 应为 `false`，`(studentB, user1)` 的 `IsDefault` 应为 `true`。
-- AC-FR-08：`GetByUserIdAsync` 返回的映射列表按 `IsDefault` 降序排列，默认学生排在最前。
+- AC-FR-08 — `GetProfilesByUserIdAsync` orders linked students by `IsDefault` descending, then by student ID.
 
 ## 非功能需求
 

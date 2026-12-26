@@ -402,18 +402,18 @@ public class ImageUploadDomainService
 
     public async Task<List<ImageExistenceResult>> CheckImagesExistAsync(string studentId, List<string> imageHashes)
     {
-        var existingFingerprints = await _imageFingerprintRepository.GetByHashesAndStudentIdAsync(imageHashes, studentId);
-        var existingHashSet = existingFingerprints.Select(f => f.Hash).ToHashSet();
+        var hashes = imageHashes.Distinct(StringComparer.Ordinal).ToList();
+        var existingFingerprints = await _imageFingerprintRepository.GetByHashesAndStudentIdAsync(hashes, studentId);
+        var byHash = existingFingerprints.ToLookup(f => f.Hash, StringComparer.Ordinal);
 
-        var results = new List<ImageExistenceResult>();
+        var results = new List<ImageExistenceResult>(imageHashes.Count);
         for (int i = 0; i < imageHashes.Count; i++)
         {
-            var exists = existingHashSet.Contains(imageHashes[i]);
-            var fp = exists ? existingFingerprints.First(f => f.Hash == imageHashes[i]) : null;
+            var fp = byHash[imageHashes[i]].FirstOrDefault();
             results.Add(new ImageExistenceResult
             {
                 ImageIndex = i,
-                Exists = exists,
+                Exists = fp != null,
                 UploadRecordId = fp?.UploadRecordId ?? Guid.Empty,
                 CreatedAt = fp?.CreatedAt ?? DateTimeOffset.MinValue
             });

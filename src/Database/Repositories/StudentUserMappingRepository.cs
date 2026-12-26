@@ -44,16 +44,22 @@ public class StudentUserMappingRepository : IStudentUserMappingRepository
         return entities.Select(ToModel).ToList();
     }
 
-    public async Task<List<StudentUserMappingModel>> GetByUserIdAsync(string userId)
-    {
-        var entities = await _dbContext.StudentUserMappings
+    public Task<List<StudentProfileModel>> GetProfilesByUserIdAsync(string userId) =>
+        _dbContext.StudentUserMappings.AsNoTracking()
             .Where(m => m.UserId == userId)
             .OrderByDescending(m => m.IsDefault)
             .ThenBy(m => m.StudentId)
-            .ToListAsync().ConfigureAwait(false);
-
-        return entities.Select(ToModel).ToList();
-    }
+            .Select(m => new StudentProfileModel
+            {
+                Id = m.StudentId,
+                Name = m.Student.Name,
+                Grade = (Grade)m.Student.Grade,
+                CreatedAt = m.Student.CreatedAt,
+                UpdatedAt = m.Student.UpdatedAt,
+                IsDefault = m.IsDefault,
+                UserIds = _dbContext.StudentUserMappings.Where(link => link.StudentId == m.StudentId)
+                    .Select(link => link.UserId).ToList()
+            }).ToListAsync();
 
     public async Task<bool> ExistsAsync(Guid studentId, string userId)
     {

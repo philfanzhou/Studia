@@ -153,12 +153,20 @@ public static partial class OssHttpEndpoints
     }
 
     private static async Task<IResult> GetHomeworkImageContent(
-        [FromQuery] string objectPath, IOssService ossService)
+        [FromQuery] string objectPath, IOssService ossService, HttpContext http)
     {
         if (string.IsNullOrWhiteSpace(objectPath)
             || !objectPath.StartsWith("uploads/homework/", StringComparison.Ordinal)
             || objectPath.Contains("..", StringComparison.Ordinal))
             return Results.BadRequest();
+        if (ossService is IStreamingObjectReader reader)
+        {
+            var length = await reader.GetLengthAsync(objectPath, http.RequestAborted);
+            if (length is null or <= 0) return Results.NotFound();
+            http.Response.ContentLength = length;
+            return Results.Stream(output => reader.ReadAsync(objectPath,
+                (source, ct) => source.CopyToAsync(output, ct), http.RequestAborted), "image/jpeg");
+        }
         if (!await ossService.ObjectExistsAsync(objectPath).ConfigureAwait(false))
             return Results.NotFound();
         var stream = await ossService.DownloadAsync(objectPath).ConfigureAwait(false);
