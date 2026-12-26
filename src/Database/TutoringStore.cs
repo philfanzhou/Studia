@@ -35,7 +35,7 @@ public sealed record TutorAdmission(Guid Id, Guid ConversationId, List<TutorMess
 
 public sealed class TutoringConflict(string code) : Exception(code);
 
-internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore originals)
+internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalStore originals)
 {
     internal const string Schema = """
         CREATE TABLE IF NOT EXISTS tutoring_execution (
@@ -75,7 +75,7 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
                 bool_or(status='completed' AND has_image) AS "NeedsAttention"
             FROM tutoring_execution e JOIN tutoring_conversation c
                 ON c.student_id=e.student_id AND c.id=e.conversation_id
-            WHERE e.student_id={student} AND ({conversation}::uuid IS NULL OR c.id={conversation})
+            WHERE c.deleted_at IS NULL AND e.student_id={student} AND ({conversation}::uuid IS NULL OR c.id={conversation})
             GROUP BY c.student_id,c.id
             HAVING ({photos}::boolean IS NULL OR bool_or(status='completed' AND has_image)={photos})
             ORDER BY max(updated_at) DESC, c.id LIMIT {limit} OFFSET {offset}
@@ -88,7 +88,7 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
             SELECT id AS "Id", conversation_id AS "ConversationId", retry_of AS "RetryOf", agent AS "Agent",
                 inputs AS "Inputs", status AS "Status", answer AS "Answer", error_code AS "ErrorCode",
                 created_at AS "CreatedAt", updated_at AS "UpdatedAt"
-            FROM tutoring_execution WHERE student_id={student}
+            FROM tutoring_visible_execution WHERE student_id={student}
                 AND ({conversation}::uuid IS NULL OR conversation_id={conversation})
                 AND ({execution}::uuid IS NULL OR id={execution})
                 AND (NOT {completed} OR status='completed')
@@ -130,7 +130,7 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
     {
         var reference = await db.Database.SqlQuery<ConversationPhoto>($"""
             SELECT e.conversation_id AS "ConversationId",i.image_id AS "ImageId"
-            FROM tutoring_image i JOIN tutoring_execution e ON e.student_id=i.student_id AND e.id=i.execution_id
+            FROM tutoring_image i JOIN tutoring_visible_execution e ON e.student_id=i.student_id AND e.id=i.execution_id
             WHERE i.student_id={student} AND i.execution_id={execution} AND i.ordinal={index}
             """).SingleOrDefaultAsync(ct);
         return reference == null ? null :
@@ -140,12 +140,12 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
     public Task<TutorProgress?> ProgressAsync(Guid student, Guid id, CancellationToken ct) =>
         db.Database.SqlQuery<TutorProgress>($"""
             SELECT conversation_id AS "ConversationId",status AS "Status",answer AS "Answer",error_code AS "ErrorCode"
-            FROM tutoring_execution WHERE student_id={student} AND id={id}
+            FROM tutoring_visible_execution WHERE student_id={student} AND id={id}
             """).SingleOrDefaultAsync(ct);
 
     public Task<Guid> LatestAsync(Guid student, Guid conversation, CancellationToken ct) =>
         db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM tutoring_execution WHERE student_id={student} AND conversation_id={conversation}
+            SELECT id AS "Value" FROM tutoring_visible_execution WHERE student_id={student} AND conversation_id={conversation}
             ORDER BY position DESC LIMIT 1
             """).SingleOrDefaultAsync(ct);
 
@@ -164,11 +164,19 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
         TutorMessage[] questions, string agent, CancellationToken ct)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        // Serialize admission across replicas, including concurrent first questions.
-        var locked = await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM student_profile WHERE id={student} FOR UPDATE").ToListAsync(ct);
-        if (locked.Count == 0) throw new TutoringConflict("CONVERSATION_NOT_FOUND");
+        if (!await LockStudentAsync(student, ct)) throw new TutoringConflict("CONVERSATION_NOT_FOUND");
         await ExpireAsync(student, ct);
-        if (await ProgressAsync(student, id, ct) != null) throw new TutoringConflict("EXECUTION_ID_IN_USE");
+        // Hidden attempts still reserve their primary keys. Never turn a duplicate into a failed INSERT.
+        var duplicate = await db.Database.SqlQuery<bool>($"""
+            SELECT c.deleted_at IS NOT NULL AS "Value" FROM tutoring_execution e
+            JOIN tutoring_conversation c ON c.student_id=e.student_id AND c.id=e.conversation_id
+            WHERE e.student_id={student} AND e.id={id}
+            """).ToListAsync(ct);
+        if (duplicate.Count > 0) throw new TutoringConflict(duplicate[0] ? "EXECUTION_NOT_FOUND" : "EXECUTION_ID_IN_USE");
+        if (conversation.HasValue && await LatestAsync(student, conversation.Value, ct) == Guid.Empty)
+            throw new TutoringConflict("CONVERSATION_NOT_FOUND");
+        if (retry.HasValue && await ProgressAsync(student, retry.Value, ct) == null)
+            throw new TutoringConflict("EXECUTION_NOT_FOUND");
         if (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM tutoring_execution WHERE student_id={student} AND status='running'").AnyAsync(ct))
             throw new TutoringConflict("CONVERSATION_BUSY");
         if (retry is Guid prior)
@@ -184,8 +192,6 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
         var messages = new List<TutorMessage>();
         if (conversation.HasValue)
         {
-            if (await LatestAsync(student, owner, ct) == Guid.Empty)
-                throw new TutoringConflict("CONVERSATION_NOT_FOUND");
             messages = History(await AttemptsAsync(student, owner, null, true, ct));
         }
         else
@@ -274,7 +280,7 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
             SET title_execution_id={id}, title_pending_until=clock_timestamp()+interval '3 minutes'
             FROM tutoring_execution e
             WHERE c.student_id={student} AND e.student_id=c.student_id AND e.conversation_id=c.id AND e.id={id}
-                AND c.title_execution_id IS NULL AND NOT EXISTS (
+                AND c.deleted_at IS NULL AND c.title_execution_id IS NULL AND NOT EXISTS (
                     SELECT FROM tutoring_execution prior WHERE prior.student_id=c.student_id
                         AND prior.conversation_id=c.id AND prior.status='completed' AND prior.id<>{id})
             """, ct);
@@ -285,7 +291,7 @@ internal sealed class TutoringStore(StudentDbContext db, SharedOriginalStore ori
     public Task<int> FinishTitleAsync(Guid student, Guid conversation, Guid execution, string? title, CancellationToken ct)
         => db.Database.ExecuteSqlAsync($"""
             UPDATE tutoring_conversation SET title=COALESCE({title},title), title_pending_until=NULL
-            WHERE student_id={student} AND id={conversation} AND title_execution_id={execution}
+            WHERE student_id={student} AND id={conversation} AND deleted_at IS NULL AND title_execution_id={execution}
                 AND title_pending_until > clock_timestamp()
             """, ct);
 }

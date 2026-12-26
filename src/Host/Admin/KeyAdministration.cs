@@ -118,8 +118,8 @@ internal static class KeyAdministration
                 "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
             return Results.Text(Resource("Keys.html"), "text/html; charset=utf-8");
         });
-        var admin = app.MapGroup("/admin/keys").RequireAuthorization(Session);
-        admin.AddEndpointFilter(async (ctx, next) =>
+        var console = app.MapGroup("/admin").RequireAuthorization(Session);
+        console.AddEndpointFilter(async (ctx, next) =>
         {
             var http = ctx.HttpContext;
             http.Response.Headers.CacheControl = "no-store";
@@ -128,6 +128,8 @@ internal static class KeyAdministration
                 return Results.BadRequest();
             return await next(ctx);
         });
+        console.MapTutoringAdministration();
+        var admin = console.MapGroup("/keys");
         admin.MapGet("/app.js", () => Results.Text(Resource("Keys.js"), "text/javascript; charset=utf-8"));
         admin.MapGet("/session", (HttpContext http, IAntiforgery csrf) => Results.Ok(new
         {

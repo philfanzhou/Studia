@@ -1,6 +1,6 @@
 # Studia agent access
 
-[Tutoring tools and HTTP routes](./Tutoring.md#analysis-readers) use separate cross-subject grants for transcripts and images.
+[Tutoring tools and HTTP routes](./Tutoring.md#analysis-readers) use separate cross-subject grants for transcripts and images. Neither grant allows access to [soft-deleted conversations](Tutoring.md#administrator-soft-deletion-and-recovery), including through a known execution ID or a cached image chunk.
 
 Studia hosts stateless Streamable HTTP on `/mcp` using the existing port 5005. There is no separate process, port or enable setting. With an empty key registry no agent can connect. Agents contact each service separately. Studia does not forward agent credentials to Emenda, Lexarbor or other services.
 

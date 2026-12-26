@@ -1,6 +1,7 @@
 # 部署与运维
 
 - [Student tutoring storage and private API](../modules/Tutoring.md#internal-api-and-persistence)
+- Deploy migration `20261226010000_AddTutoringSoftDeletion` and update all readers before using [administrator soft deletion](../modules/Tutoring.md#administrator-soft-deletion-and-recovery). Older binaries ignore visibility flags and can expose hidden history. Back up PostgreSQL and SeaweedFS together. After the first transition the migration refuses downgrade while audit rows exist. Prefer a forward fix. Verify delete, hidden transcript and photo denial, restore and history readback with a synthetic learner.
 
 - [MCP 接入、SignaCore 管理员登录与密钥管理](../modules/AgentAccess.md)
 - [Analysis archive credentials and scopes](../modules/AnalysisArchive.md#access)

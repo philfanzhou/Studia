@@ -9,16 +9,16 @@ using Xunit;
 
 namespace Ruoyu.Study.Student.Domain.Tests;
 
-public sealed class TutoringTests
+public sealed partial class TutoringTests
 {
-    private static async Task<(Guid Student, HttpClient Http)> Setup(StudentPostgresFixture fixture)
+    private static async Task<(Guid Student, HttpClient Http)> Setup(StudentPostgresFixture fixture, bool admin = false)
     {
         await using var db = fixture.Context();
         var learner = new StudentProfileEntity { Name = "private-name", Grade = 7 };
         db.StudentProfiles.Add(learner);
         db.StudentUserMappings.Add(new() { StudentId = learner.Id, UserId = "linked" });
         await db.SaveChangesAsync();
-        await fixture.StartAsync(agents: true);
+        await fixture.StartAsync(agents: true, admin: admin);
         var http = fixture.Client!;
         http.DefaultRequestHeaders.Add("X-Ruoyu-Account-Id", "linked");
         return (learner.Id, http);

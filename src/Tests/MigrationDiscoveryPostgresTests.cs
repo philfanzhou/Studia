@@ -61,6 +61,7 @@ public sealed class MigrationDiscoveryPostgresTests
         "20261217000000_AddAgentKeys",
         "20261225000000_AddTutoring",
         "20261226000000_AddTutoringConversations",
+        "20261226010000_AddTutoringSoftDeletion",
     };
 
     [Fact]
