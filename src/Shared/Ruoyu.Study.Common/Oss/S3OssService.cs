@@ -106,9 +106,9 @@ public class S3OssService : IOssService
         var getObjectArgs = new GetObjectArgs()
             .WithBucket(_bucketName)
             .WithObject(objectPath)
-            .WithCallbackStream(stream =>
+            .WithCallbackStream(async (stream, ct) =>
             {
-                stream.CopyTo(memoryStream);
+                await stream.CopyToAsync(memoryStream, ct).ConfigureAwait(false);
                 memoryStream.Position = 0;
             });
 

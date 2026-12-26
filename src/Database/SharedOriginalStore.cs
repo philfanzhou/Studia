@@ -28,8 +28,18 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
     internal static string? DetectMime(byte[] bytes) => bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}) ? "image/png" :
         bytes.AsSpan().StartsWith(new byte[]{255,216,255}) ? "image/jpeg" : bytes.Length >= WebpHeaderBytes && bytes.AsSpan(0,FormTypeLength).SequenceEqual("RIFF"u8) && bytes.AsSpan(WebpFormTypeOffset,FormTypeLength).SequenceEqual("WEBP"u8) ? "image/webp" : null;
 
-    internal static async Task<byte[]> ReadBoundedAsync(Stream stream, int limit, CancellationToken ct)
+    internal static async Task<byte[]> ReadBoundedAsync(Stream stream, int limit, CancellationToken ct, long? length = null)
     {
+        if (length is long expected)
+        {
+            if (expected < 0 || expected > limit) throw new ArgumentException("Image exceeds the byte limit.");
+            var bytes = new byte[(int)expected];
+            var count = await stream.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct);
+            if (count != bytes.Length || await stream.ReadAsync(new byte[1], ct) != 0)
+                throw new ArgumentException("Unexpected image length.");
+            return bytes;
+        }
+
         using var buffer = new MemoryStream();
         var block = new byte[ReadBufferBytes];
         int read;
@@ -71,7 +81,16 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
     private async Task VerifyAsync(string key, byte[] expected, CancellationToken ct)
     {
         using var stream = await oss.DownloadAsync(key);
-        if (!(await ReadBoundedAsync(stream, expected.Length, ct)).AsSpan().SequenceEqual(expected)) throw new IOException("Original content mismatch.");
+        var block = new byte[ReadBufferBytes];
+        var offset = 0;
+        int read;
+        while ((read = await stream.ReadAsync(block, ct)) != 0)
+        {
+            if (read > expected.Length - offset || !block.AsSpan(0, read).SequenceEqual(expected.AsSpan(offset, read)))
+                throw new IOException("Original content mismatch.");
+            offset += read;
+        }
+        if (offset != expected.Length) throw new IOException("Original content mismatch.");
     }
 
     internal async Task<OriginalDescriptor> HoldAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct)
@@ -101,7 +120,7 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
     internal async Task<byte[]> VerifiedBytesAsync(OriginalDescriptor image, CancellationToken ct)
     {
         using var stream = await oss.DownloadAsync(image.ObjectKey);
-        var bytes = await ReadBoundedAsync(stream, image.ByteLength, ct);
+        var bytes = await ReadBoundedAsync(stream, MaxBytes, ct, image.ByteLength);
         if (bytes.Length != image.ByteLength || Hash(bytes) != image.Sha256) throw new IOException("Original content mismatch.");
         return bytes;
     }
