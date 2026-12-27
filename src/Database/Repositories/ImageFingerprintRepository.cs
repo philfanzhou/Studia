@@ -36,6 +36,7 @@ public class ImageFingerprintRepository : IImageFingerprintRepository
     public async Task<List<ImageFingerprintModel>> GetByHashesAndStudentIdAsync(List<string> hashes, string studentId)
     {
         var entities = await _dbContext.Set<ImageFingerprintEntity>()
+            .AsNoTracking()
             .Where(f => hashes.Contains(f.Hash) && f.StudentId == studentId)
             .ToListAsync().ConfigureAwait(false);
 

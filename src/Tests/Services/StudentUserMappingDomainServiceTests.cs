@@ -162,27 +162,10 @@ public class StudentUserMappingDomainServiceTests
         var studentId1 = Guid.NewGuid();
         var studentId2 = Guid.NewGuid();
 
-        var userMappings = new List<StudentUserMappingModel>
-        {
-            new StudentUserMappingModel { StudentId = studentId1, UserId = userId, IsDefault = true },
-            new StudentUserMappingModel { StudentId = studentId2, UserId = userId, IsDefault = false }
-        };
-        var profile1 = new StudentProfileModel { Id = studentId1, Name = "Student1" };
-        var profile2 = new StudentProfileModel { Id = studentId2, Name = "Student2" };
-        var student1Mappings = new List<StudentUserMappingModel>
-        {
-            new StudentUserMappingModel { StudentId = studentId1, UserId = userId }
-        };
-        var student2Mappings = new List<StudentUserMappingModel>
-        {
-            new StudentUserMappingModel { StudentId = studentId2, UserId = userId }
-        };
-
-        _mockMappingRepo.Setup(r => r.GetByUserIdAsync(userId)).ReturnsAsync(userMappings);
-        _mockProfileRepo.Setup(r => r.GetByIdAsync(studentId1)).ReturnsAsync(profile1);
-        _mockProfileRepo.Setup(r => r.GetByIdAsync(studentId2)).ReturnsAsync(profile2);
-        _mockMappingRepo.Setup(r => r.GetByStudentIdAsync(studentId1)).ReturnsAsync(student1Mappings);
-        _mockMappingRepo.Setup(r => r.GetByStudentIdAsync(studentId2)).ReturnsAsync(student2Mappings);
+        _mockMappingRepo.Setup(r => r.GetProfilesByUserIdAsync(userId)).ReturnsAsync([
+            new StudentProfileModel { Id = studentId1, Name = "Student1", IsDefault = true, UserIds = [userId] },
+            new StudentProfileModel { Id = studentId2, Name = "Student2", UserIds = [userId] }
+        ]);
 
         var result = await _service.GetStudentsByUserIdAsync(userId);
 
@@ -191,6 +174,9 @@ public class StudentUserMappingDomainServiceTests
         Assert.True(first.IsDefault);
         var second = result.First(m => m.Id == studentId2);
         Assert.False(second.IsDefault);
+        _mockProfileRepo.VerifyNoOtherCalls();
+        _mockMappingRepo.Verify(r => r.GetProfilesByUserIdAsync(userId), Times.Once);
+        _mockMappingRepo.VerifyNoOtherCalls();
     }
 
     [Fact]

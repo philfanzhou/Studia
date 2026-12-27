@@ -85,17 +85,8 @@ public class StudentProfileDomainService
         return true;
     }
 
-    public async Task<(List<StudentProfileModel> Items, int TotalCount)> ListAsync(string? nameFilter, Grade? gradeFilter, int page, int pageSize)
-    {
-        var (items, totalCount) = await _repository.ListAsync(nameFilter, gradeFilter, page, pageSize).ConfigureAwait(false);
-
-        foreach (var item in items)
-        {
-            item.UserIds = await FindUserIdsAsync(item.Id).ConfigureAwait(false);
-        }
-
-        return (items, totalCount);
-    }
+    public Task<(List<StudentProfileModel> Items, int TotalCount)> ListAsync(string? nameFilter, Grade? gradeFilter, int page, int pageSize)
+        => _repository.ListAsync(nameFilter, gradeFilter, page, pageSize);
 
     private static List<StudentUserMappingModel> BuildMappings(Guid studentId, IEnumerable<string> userIds) =>
         userIds.Select(uid => new StudentUserMappingModel

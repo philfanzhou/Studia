@@ -123,27 +123,8 @@ public StudentProfileDomainService(
 2. 将 `Grade.Unspecified` 转换为 `null`（不过滤年级），非空姓名作为模糊搜索条件。
 3. 调用 `StudentProfileDomainService.ListAsync(nameFilter, gradeFilter, page, pageSize)`。
 4. 领域服务调用 `_repository.ListAsync(nameFilter, gradeFilter, page, pageSize)` 获取分页结果。
-5. 对每条记录调用 `_mappingRepository.GetByStudentIdAsync(item.Id)` 填充 `UserIds`。
-6. 返回 `(Items, TotalCount)`。
-7. gRPC 层构建 `PagedStudentResponse` 返回。
-
-### 仓储层分页查询实现
-
-```csharp
-// StudentProfileRepository.ListAsync
-var query = _dbContext.StudentProfiles.AsQueryable();
-if (!string.IsNullOrWhiteSpace(nameFilter))
-    query = query.Where(s => s.Name.Contains(nameFilter));
-if (gradeFilter.HasValue)
-    query = query.Where(s => s.Grade == (int)gradeFilter.Value);
-
-var totalCount = await query.CountAsync();
-var entities = await query
-    .OrderByDescending(s => s.CreatedAt)
-    .Skip((page - 1) * pageSize)
-    .Take(pageSize)
-    .ToListAsync();
-```
+5. The repository counts the filtered students and reads one page ordered by creation time descending, then ID ascending. The page projection includes all linked user IDs in the second query, including an empty collection for unlinked students.
+6. Return `(Items, TotalCount)`.
 
 ## 错误处理策略
 

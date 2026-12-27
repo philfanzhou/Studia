@@ -265,7 +265,7 @@ public sealed class MistakeServiceAuthenticationHttpTests
             void Register<T>() where T : class { var mock = new Mock<T>(); mocks.Add(mock); builder.Services.AddSingleton(mock.Object); }
             Register<IImageUploadRecordRepository>();
             var mappings = new Mock<IStudentUserMappingRepository>();
-            mappings.Setup(repo => repo.GetByUserIdAsync(It.IsAny<string>())).ReturnsAsync([]);
+            mappings.Setup(repo => repo.GetProfilesByUserIdAsync(It.IsAny<string>())).ReturnsAsync([]);
             builder.Services.AddSingleton(mappings.Object); mocks.Add(mappings);
             Register<IStudentProfileRepository>(); Register<IStudentOpenSubjectRepository>(); Register<IImageFingerprintRepository>();
             Register<IUnitOfWork>(); Register<IOssService>(); Register<IUploadAnalysisQueue>();

@@ -196,3 +196,21 @@ Counting unit practice and extra review words toward the daily check-in requires
 Keep keys in the Student secret environment file. Lexarbor manages FSRS, grading, question generation, notebook submissions and photo recognition, including its own provider credentials. After changing Student settings, verify the student and teacher Portal views and use a synthetic learner for write and retry checks.
 
 An unbound installation returns 503 for learning. An installation with old learning tables must first complete the [verified handoff and table retirement](LearningHandoff.md) on Student `7ae1659d`. Startup preserves any remaining local history and stops with the upgrade instruction.
+
+## Pool budget in the launch script
+
+Export `Database__Pool__MaximumSize`, `Database__Pool__MinimumSize` and
+`Database__ApplicationName` per service before calling `start.sh`.
+For example, a maximum of 6 and minimum of 0 allow one pooled data source per
+replica to use up to six physical sessions. Include all replicas and rollout
+overlap in the server budget. The script accepts positive maxima and nonnegative
+minima in decimal without leading zeros (up to nine digits). Set both together.
+Confirm pooling is enabled and inspect the effective settings at startup and in
+`pg_stat_activity`. Unset these variables and recreate the container with its
+previous configuration to roll back.
+
+The script also passes through the optional `Database__Pool__IdleLifetimeSeconds`
+and `Database__Pool__PruningIntervalSeconds`. Use positive decimal integers up
+to nine digits. Configure them together, for example 60 and 5. The idle lifetime
+must cover the pruning interval. Verify session counts and connection checkout
+latency after a burst. Restore the previous settings to roll back.

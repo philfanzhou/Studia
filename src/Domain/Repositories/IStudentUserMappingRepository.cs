@@ -11,7 +11,7 @@ public interface IStudentUserMappingRepository
     Task AddRangeAsync(List<StudentUserMappingModel> models);
     Task<bool> DeleteAsync(Guid studentId, string userId);
     Task<List<StudentUserMappingModel>> GetByStudentIdAsync(Guid studentId);
-    Task<List<StudentUserMappingModel>> GetByUserIdAsync(string userId);
+    Task<List<StudentProfileModel>> GetProfilesByUserIdAsync(string userId);
     Task<bool> ExistsAsync(Guid studentId, string userId);
     Task<int> CountByStudentIdAsync(Guid studentId);
     Task DeleteByStudentIdAsync(Guid studentId);

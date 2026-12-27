@@ -78,7 +78,7 @@ internal static class SharedOriginalEndpoints
             if (http.Request.ContentLength > limit) return Results.StatusCode(413);
             try
             {
-                var bytes = await SharedOriginalStore.ReadBoundedAsync(http.Request.Body, limit, ct);
+                var bytes = await SharedOriginalStore.ReadBoundedAsync(http.Request.Body, limit, ct, http.Request.ContentLength);
                 var mime = SharedOriginalStore.DetectMime(bytes);
                 if (mime == null || mime != http.Request.ContentType || kind == "emenda-job" && mime == "image/webp") return StudentHttpResponse.BadRequest("Invalid original media type.");
                 if (kind == "chat") { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }

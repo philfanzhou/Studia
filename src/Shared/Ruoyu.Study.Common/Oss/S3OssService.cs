@@ -39,7 +39,30 @@ public class OssObjectInfo
     public bool IsZombie { get; set; }
 }
 
-public class S3OssService : IOssService
+public interface IStreamingObjectReader
+{
+    Task<long?> GetLengthAsync(string objectPath, CancellationToken ct);
+    Task ReadAsync(string objectPath, Func<Stream, CancellationToken, Task> consume, CancellationToken ct);
+}
+
+public static class ObjectReader
+{
+    public static async Task ReadObjectAsync(this IOssService storage, string key,
+        Func<Stream, CancellationToken, Task> consume, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (storage is IStreamingObjectReader reader)
+        {
+            await reader.ReadAsync(key, consume, ct);
+            return;
+        }
+
+        await using var source = await storage.DownloadAsync(key);
+        await consume(source, ct);
+    }
+}
+
+public class S3OssService : IOssService, IStreamingObjectReader
 {
     private readonly IMinioClient _internalClient;
     private readonly IMinioClient _presignClient;
@@ -101,30 +124,55 @@ public class S3OssService : IOssService
 
     public async Task<Stream> DownloadAsync(string objectPath)
     {
-        var memoryStream = new MemoryStream();
+        var content = new MemoryStream();
+        await ReadAsync(objectPath, (source, token) => source.CopyToAsync(content, token), CancellationToken.None);
+        content.Position = 0;
+        return content;
+    }
 
-        var getObjectArgs = new GetObjectArgs()
-            .WithBucket(_bucketName)
-            .WithObject(objectPath)
-            .WithCallbackStream(stream =>
+    public async Task ReadAsync(string objectPath, Func<Stream, CancellationToken, Task> consume, CancellationToken ct)
+    {
+        var completed = false;
+        var args = new GetObjectArgs().WithBucket(_bucketName).WithObject(objectPath)
+            .WithCallbackStream(async (source, sdkToken) =>
             {
-                stream.CopyTo(memoryStream);
-                memoryStream.Position = 0;
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, sdkToken);
+                await consume(source, linked.Token);
+                completed = true;
             });
-
-        await _internalClient.GetObjectAsync(getObjectArgs);
-
-        return memoryStream;
+        await _internalClient.GetObjectAsync(args, ct);
+        ct.ThrowIfCancellationRequested();
+        if (!completed) throw new IOException("Object transfer did not complete.");
     }
 
     public async Task CopyObjectAsync(string sourcePath, string destPath)
     {
         _prefixValidator?.ValidateWritePath(destPath);
-        using var stream = await DownloadAsync(sourcePath);
-        await PutObjectAsync(destPath, stream, "image/jpeg");
+        // Staging keys are immutable. SeaweedFS can retain source metadata on a server-side
+        // copy, so only use it when the original already has the required type.
+        var stat = await _internalClient.StatObjectAsync(
+            new StatObjectArgs().WithBucket(_bucketName).WithObject(sourcePath));
+        if (string.Equals(stat.ContentType, "image/jpeg", StringComparison.OrdinalIgnoreCase))
+        {
+            var source = new CopySourceObjectArgs().WithBucket(_bucketName).WithObject(sourcePath);
+            var copy = new CopyObjectArgs().WithBucket(_bucketName).WithObject(destPath)
+                .WithCopyObjectSource(source);
+            await _internalClient.CopyObjectAsync(copy);
+            return;
+        }
+
+        await ReadAsync(sourcePath, async (stream, ct) =>
+        {
+            var put = new PutObjectArgs().WithBucket(_bucketName).WithObject(destPath)
+                .WithStreamData(stream).WithObjectSize(stat.Size).WithContentType("image/jpeg");
+            await _internalClient.PutObjectAsync(put, ct);
+        }, CancellationToken.None);
     }
 
-    public async Task<bool> ObjectExistsAsync(string objectPath)
+    public async Task<bool> ObjectExistsAsync(string objectPath) =>
+        await GetLengthAsync(objectPath, CancellationToken.None) > 0;
+
+    public async Task<long?> GetLengthAsync(string objectPath, CancellationToken ct)
     {
         try
         {
@@ -132,12 +180,13 @@ public class S3OssService : IOssService
                 .WithBucket(_bucketName)
                 .WithObject(objectPath);
 
-            var stat = await _internalClient.StatObjectAsync(statArgs);
-            return stat != null && stat.Size > 0;
+            var stat = await _internalClient.StatObjectAsync(statArgs, ct);
+            return stat?.Size;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch
         {
-            return false;
+            return null;
         }
     }
 

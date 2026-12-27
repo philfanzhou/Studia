@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -12,6 +13,46 @@ namespace Ruoyu.Study.Student.Domain.Tests;
 
 public class HomeworkAssignmentImageTests
 {
+    private sealed class RecordingStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public int RequestedBufferSize { get; private set; }
+
+        public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            RequestedBufferSize = bufferSize;
+            return base.CopyToAsync(destination, bufferSize, cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task HomeworkImageUsesStreamingReaderAndForwardsRequestCancellation()
+    {
+        var key = $"uploads/homework/{_homework:D}/{_student:D}/sample.jpg";
+        using var request = new CancellationTokenSource();
+        using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+        var http = new DefaultHttpContext { RequestAborted = request.Token, RequestServices = services };
+        using var output = new MemoryStream();
+        http.Response.Body = output;
+        var reader = _storage.As<IStreamingObjectReader>();
+        var data = new byte[256 * 1024 + 1];
+        data[^1] = 42;
+        reader.Setup(x => x.GetLengthAsync(key, request.Token)).ReturnsAsync((long)data.Length);
+        reader.Setup(x => x.ReadAsync(key, It.IsAny<Func<Stream, CancellationToken, Task>>(), request.Token))
+            .Returns(async (string _, Func<Stream, CancellationToken, Task> consume, CancellationToken ct) =>
+            {
+                using var input = new RecordingStream(data);
+                await consume(input, ct);
+                Assert.InRange(input.RequestedBufferSize, 1, 64 * 1024);
+            });
+        var result = await Invoke("GetHomeworkImageContent", key, _storage.Object, http);
+        Assert.Equal(0, output.Length);
+        await result.ExecuteAsync(http);
+        Assert.Equal(data.LongLength, http.Response.ContentLength);
+        Assert.Equal("image/jpeg", http.Response.ContentType);
+        Assert.Equal(data, output.ToArray());
+        _storage.Verify(x => x.DownloadAsync(It.IsAny<string>()), Times.Never);
+    }
+
     private readonly Guid _homework = Guid.NewGuid(), _student = Guid.NewGuid();
     private readonly Mock<IOssService> _storage = new();
     private string PathFor(Guid part) => $"uploads/homework_assignments/{_homework:D}/{_student:D}/{part:N}.jpg";

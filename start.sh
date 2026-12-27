@@ -1,6 +1,41 @@
 #!/bin/bash
 set -e
 
+# Validate the optional per-replica budget before touching a running container.
+pool_args=()
+if [[ -n ${Database__Pool__MaximumSize+x} ]]; then
+  if [[ ! $Database__Pool__MaximumSize =~ ^[1-9][0-9]{0,8}$ ]]; then
+    echo "Database__Pool__MaximumSize must be a positive integer (up to nine digits)." >&2
+    exit 2
+  fi
+  pool_args+=(-e Database__Pool__MaximumSize)
+fi
+if [[ -n ${Database__Pool__MinimumSize+x} ]]; then
+  if [[ ! $Database__Pool__MinimumSize =~ ^(0|[1-9][0-9]{0,8})$ ]] ||
+     (( Database__Pool__MinimumSize > ${Database__Pool__MaximumSize:-100} )); then
+    echo "Invalid Database__Pool__MinimumSize for the selected budget." >&2
+    exit 2
+  fi
+  pool_args+=(-e Database__Pool__MinimumSize)
+fi
+if [[ -n ${Database__ApplicationName:-} ]]; then
+  pool_args+=(-e Database__ApplicationName)
+fi
+for key in Database__Pool__IdleLifetimeSeconds Database__Pool__PruningIntervalSeconds; do
+  if [[ -v $key ]]; then
+    if [[ ! ${!key} =~ ^[1-9][0-9]{0,8}$ ]]; then
+      echo "$key must be a positive integer in seconds." >&2
+      exit 2
+    fi
+    pool_args+=(-e "$key")
+  fi
+done
+if [[ -v Database__Pool__IdleLifetimeSeconds && -v Database__Pool__PruningIntervalSeconds ]] &&
+   (( Database__Pool__IdleLifetimeSeconds < Database__Pool__PruningIntervalSeconds )); then
+  echo "Database pool idle lifetime must cover the pruning interval." >&2
+  exit 2
+fi
+
 IMAGE_NAME="${STUDIA_IMAGE:?Set STUDIA_IMAGE to the released Studia image tag or digest}"
 CONTAINER_NAME="ruoyu-student"
 Port="5005"
@@ -71,6 +106,7 @@ docker run -d \
   -e CONSUL_HTTP_ADDR="${CONSUL_HTTP_ADDR}" \
   -e CONSUL_TOKEN="${CONSUL_TOKEN}" \
   -e AdminStudentDirectory__EmendaApiKey="${STUDIA_ADMIN_DIRECTORY_EMENDA_API_KEY:-}" \
+  "${pool_args[@]}" \
   -e Database__Name="${DB_NAME}" \
   ${LOGIN_QUOTE_AI_ARGS[@]+"${LOGIN_QUOTE_AI_ARGS[@]}"} \
   "$IMAGE_NAME"
