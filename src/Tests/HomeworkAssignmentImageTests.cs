@@ -13,6 +13,17 @@ namespace Ruoyu.Study.Student.Domain.Tests;
 
 public class HomeworkAssignmentImageTests
 {
+    private sealed class RecordingStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public int RequestedBufferSize { get; private set; }
+
+        public override Task CopyToAsync(Stream destination, int bufferSize, CancellationToken cancellationToken)
+        {
+            RequestedBufferSize = bufferSize;
+            return base.CopyToAsync(destination, bufferSize, cancellationToken);
+        }
+    }
+
     [Fact]
     public async Task HomeworkImageUsesStreamingReaderAndForwardsRequestCancellation()
     {
@@ -23,19 +34,22 @@ public class HomeworkAssignmentImageTests
         using var output = new MemoryStream();
         http.Response.Body = output;
         var reader = _storage.As<IStreamingObjectReader>();
-        reader.Setup(x => x.GetLengthAsync(key, request.Token)).ReturnsAsync(3L);
+        var data = new byte[256 * 1024 + 1];
+        data[^1] = 42;
+        reader.Setup(x => x.GetLengthAsync(key, request.Token)).ReturnsAsync((long)data.Length);
         reader.Setup(x => x.ReadAsync(key, It.IsAny<Func<Stream, CancellationToken, Task>>(), request.Token))
             .Returns(async (string _, Func<Stream, CancellationToken, Task> consume, CancellationToken ct) =>
             {
-                using var input = new MemoryStream(new byte[] { 1, 2, 3 });
+                using var input = new RecordingStream(data);
                 await consume(input, ct);
+                Assert.InRange(input.RequestedBufferSize, 1, 64 * 1024);
             });
         var result = await Invoke("GetHomeworkImageContent", key, _storage.Object, http);
         Assert.Equal(0, output.Length);
         await result.ExecuteAsync(http);
-        Assert.Equal(3, http.Response.ContentLength);
+        Assert.Equal(data.LongLength, http.Response.ContentLength);
         Assert.Equal("image/jpeg", http.Response.ContentType);
-        Assert.Equal(new byte[] { 1, 2, 3 }, output.ToArray());
+        Assert.Equal(data, output.ToArray());
         _storage.Verify(x => x.DownloadAsync(It.IsAny<string>()), Times.Never);
     }
 

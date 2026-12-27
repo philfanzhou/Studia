@@ -165,7 +165,8 @@ public static partial class OssHttpEndpoints
             if (length is null or <= 0) return Results.NotFound();
             http.Response.ContentLength = length;
             return Results.Stream(output => reader.ReadAsync(objectPath,
-                (source, ct) => source.CopyToAsync(output, ct), http.RequestAborted), "image/jpeg");
+                // Keep a streaming copy below the large-object pool bucket even for non-seekable sources.
+                (source, ct) => source.CopyToAsync(output, 64 * 1024, ct), http.RequestAborted), "image/jpeg");
         }
         if (!await ossService.ObjectExistsAsync(objectPath).ConfigureAwait(false))
             return Results.NotFound();
