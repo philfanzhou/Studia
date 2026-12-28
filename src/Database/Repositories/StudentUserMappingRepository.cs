@@ -37,7 +37,7 @@ public class StudentUserMappingRepository : IStudentUserMappingRepository
 
     public async Task<List<StudentUserMappingModel>> GetByStudentIdAsync(Guid studentId)
     {
-        var entities = await _dbContext.StudentUserMappings
+        var entities = await _dbContext.StudentUserMappings.AsNoTracking()
             .Where(m => m.StudentId == studentId)
             .ToListAsync().ConfigureAwait(false);
 

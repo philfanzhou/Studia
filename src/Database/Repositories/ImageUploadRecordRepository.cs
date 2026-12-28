@@ -35,7 +35,7 @@ public class ImageUploadRecordRepository : IImageUploadRecordRepository
     public Task<(List<ImageUploadRecordModel> Items, int TotalCount)> GetListAsync(
         string studentId, int status, int page, int pageSize)
     {
-        var query = _dbContext.Set<ImageUploadRecordEntity>().AsQueryable();
+        var query = _dbContext.Set<ImageUploadRecordEntity>().AsNoTracking();
 
         if (!string.IsNullOrWhiteSpace(studentId))
             query = query.Where(e => e.StudentId == studentId);
@@ -49,7 +49,7 @@ public class ImageUploadRecordRepository : IImageUploadRecordRepository
     public Task<(List<ImageUploadRecordModel> Items, int TotalCount)> GetPageForExistingStudentsAsync(
         int status, int page, int pageSize)
     {
-        var uploads = _dbContext.Set<ImageUploadRecordEntity>().AsQueryable();
+        var uploads = _dbContext.Set<ImageUploadRecordEntity>().AsNoTracking();
         if (status > 0) uploads = uploads.Where(upload => upload.Status == status);
 
         var ordered = from upload in uploads
