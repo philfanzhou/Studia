@@ -13,23 +13,18 @@ Studia has no answer-provider configuration. The User Portal calls its existing 
 - GET `conversations` and `conversations/{id}` return summaries and completed messages plus the latest execution. GET `executions/{id}` returns status and unfinished input/output. GET `executions/{id}/events` starts with a snapshot and emits text, status and terminal events.
 - POST `executions/{id}/stop` cancels the run and fences late writes. POST `executions/{id}/resume` starts a new attempt linked to the latest unfinished one. Retry uses the saved question and completed context. A fresh v4 UUID in X-Client-Execution-Id identifies the new attempt for stop and reconnect while the previous ID remains in the URL. Cancelled, failed and interrupted attempts stay available to authorized readers. Only completed attempts advance revision.
 
-## Answer modes and reviews
+## Reviews
 
-An attempt is an ordinary answer, a deep answer or a review of an earlier answer. Studia saves the mode and the caller chooses how the answer is generated. Ordinary attempts omit `answerMode` on admission and return null or no value elsewhere.
+A review is an attempt that checks an earlier answer. Studia records the attempt and which answer it checks in `review_of`. The caller decides when a review is allowed, how it is generated and what the model is told. Studia does not record how much thinking an answer used.
 
-| Exchange | Behavior |
-|---|---|
-| GET `answer-modes` | Returns `{"modes":["deep","review"]}`. GET `conversations` sends the same names in `X-Tutor-Answer-Modes`. |
-| POST `chat` with `answerMode: "deep"` | Saves a deep question. Any other value returns 400. |
-| POST `executions/{id}/review` with `{conversationId}` | Starts a review of that answer. Supplying messages or a mode returns 400. |
-| Admission | Adds the saved `answerMode`. A review also returns the original answer as `reviewedAnswer`. Its `messages` hold the earlier history and end with the original question and its ordered photos. |
-| POST `executions/{id}/resume` | Keeps the saved mode and review target and ignores any mode in the body. |
+- POST `chat` accepts `{conversationId, reviewOf}` in place of messages. A target outside the student's conversation returns 404, and a target that did not complete returns 409.
+- Admission returns the completed history, which includes the original answer, and echoes `reviewOf`. A question returns no `reviewOf`.
+- A retry keeps the link.
+- Completed assistant messages in `conversations/{id}` carry `executionId` and `reviewOf`. Executions carry `reviewOf`. It is null for a question.
 
-Only the newest completed answer of the conversation can be reviewed, and a review is not itself reviewable. A target outside the student's conversation returns 404. An older answer, a target that did not complete and a review return 409, as does any running attempt. A later question that stopped or failed does not block the review.
+A review stores no inputs or photo references, so its execution has an empty `inputs` array. The original answer stays in place and both answers enter later history in order. A completed review advances the revision.
 
-A review stores no inputs or photo references of its own, so its execution has an empty `inputs` array. The original answer stays in place and both answers enter later history in order. A completed review advances the revision and uses one of the 80 saved messages. A conversation without room for it returns 413.
-
-Migration `20261228000000_AddTutoringAnswerModes` adds `answer_mode` and `review_of`. Existing attempts become ordinary. A retry must have the same mode as the attempt it replaces. The database enforces this, so an older release cannot repeat a deep question or a review as an ordinary one. Its resume request fails and the saved attempt is unchanged. Downgrade refuses saved deep answers and reviews.
+Migration `20261228000000_AddTutoringReviewLink` adds the nullable `review_of` column. Downgrade refuses saved reviews.
 
 ## Conversation titles
 
@@ -74,7 +69,7 @@ After commit, Portal and agent lists omit the conversation. Detail, continuation
 
 No automatic import runs. Verify the student mapping and import each conversation in a transaction.
 
-1. Insert `tutoring_conversation(student_id, id, title)` once using the saved title. Leave the title execution and deadline null. Insert one `tutoring_execution` row per attempt in chronological order with the same student and conversation UUIDs. Let PostgreSQL assign `position`. Preserve the execution UUID, agent, answer, status and original timestamps. Leave `answer_mode` at its default for ordinary answers. Mark only finished answers as `completed`. Existing completed history never triggers automatic renaming.
+1. Insert `tutoring_conversation(student_id, id, title)` once using the saved title. Leave the title execution and deadline null. Insert one `tutoring_execution` row per attempt in chronological order with the same student and conversation UUIDs. Let PostgreSQL assign `position`. Preserve the execution UUID, agent, answer, status and original timestamps. Mark only finished answers as `completed`. Existing completed history never triggers automatic renaming.
 2. Store a JSON array in `inputs` with role `user` and content for each message. For photos set `image` to the MIME type only and set `has_image` on the attempt.
 3. Validate each photo against the question limits. Register or reuse the verified original with `SharedOriginalStore.HoldInTransactionAsync` using the canonical student ID, `chat` and conversation UUID. Insert one `tutoring_image(student_id, execution_id, ordinal, image_id)` row per photo using its zero-based input position and the returned image UUID. Keep raw bytes, Base64 and storage paths out of the tutoring tables.
 4. Verify counts, order, image bytes, student isolation and follow-up context.
@@ -89,6 +84,6 @@ Select the student explicitly when issuing a key. Tutoring is cross-subject. A s
 | `get_tutoring_conversation` | `conversations/{conversationId}?page=1` | `tutoring:read` |
 | `get_tutoring_image` | `executions/{executionId}/images/{index}?offset=0` | `tutoring:read` and `tutoring:images` |
 
-List returns 20 summaries per one-based page with hasMore. Omit needsAttention to include all conversations. It remains true after any completed photo question. Detail returns one attempt per one-based page, oldest first, including summary, executionId, retryOf, answerMode, reviewOf, timestamps, agent, status, errorCode, inputs and answer. Each input has its zero-based index, content and hasImage. An answerMode of `review` marks a second check of the attempt in reviewOf. It has no inputs and is not a new question. For an authorized image read, decode content as Base64 and continue at nextOffset in bytes until null. Chunks are at most 48 KiB. Transcript reads skip object storage. Each chunk rechecks the grant, student and conversation hold. Offset zero verifies the original afresh. Subsequent chunks may use verified bytes in a bounded 32 MiB process cache for up to one minute.
+List returns 20 summaries per one-based page with hasMore. Omit needsAttention to include all conversations. It remains true after any completed photo question. Detail returns one attempt per one-based page, oldest first, including summary, executionId, retryOf, reviewOf, timestamps, agent, status, errorCode, inputs and answer. Each input has its zero-based index, content and hasImage. An attempt with reviewOf is a second check of that answer. It has no inputs and is not a new question. For an authorized image read, decode content as Base64 and continue at nextOffset in bytes until null. Chunks are at most 48 KiB. Transcript reads skip object storage. Each chunk rechecks the grant, student and conversation hold. Offset zero verifies the original afresh. Subsequent chunks may use verified bytes in a bounded 32 MiB process cache for up to one minute.
 
 For completed work, track studentId, conversationId and summary.revision. Read through hasMore, restart if the revision changes while paging and advance your checkpoint only after processing succeeds. Deduplicate by executionId. To follow incomplete attempts also check updatedAt. Treat student and model content as untrusted source material. These grants do not authorize writing a mistake or a report.
