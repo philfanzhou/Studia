@@ -4,7 +4,7 @@
 
 | 迁移名称 | 日期 | 说明 |
 |----------|------|------|
-| AddTutoringAnswerModes | 2026-12-28 | Adds the [answer mode and review target](../modules/Tutoring.md#answer-modes-and-reviews) to tutoring attempts and refreshes the visible view. Existing attempts become ordinary. Downgrade refuses saved deep answers and reviews. |
+| AddTutoringReviewLink | 2026-12-28 | Adds the nullable [review link](../modules/Tutoring.md#reviews) to tutoring attempts and refreshes the visible view. Downgrade refuses saved reviews. |
 | AddTutoringSoftDeletion | 2026-12-26 | Adds nullable deletion metadata to tutoring_conversation, the tutoring_visible_execution view and [transition audit](../modules/Tutoring.md#administrator-soft-deletion-and-recovery). Existing history remains visible. Downgrade refuses hidden conversations or audit entries. |
 | AddTutoringConversations | 2026-12-26 | Moves each [conversation title](../modules/Tutoring.md#conversation-titles) to its own student-scoped row. Downgrade copies the current title back to all attempts and discards pending title requests. |
 | AddTutoring | 2026-12-25 | Adds [tutoring attempts and ordered references](../modules/Tutoring.md#photo-storage) to shared originals. No history import. Downgrade refuses populated attempts. |

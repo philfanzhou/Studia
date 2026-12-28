@@ -15,7 +15,7 @@ public sealed record TutorSummary(Guid Id, string Title, DateTime CreatedAt, Dat
 
 public sealed record TutorAttempt(Guid Id, Guid ConversationId, Guid? RetryOf, string Agent, string Inputs,
     string Status, string Answer, string? ErrorCode, DateTime CreatedAt, DateTime UpdatedAt,
-    string? AnswerMode, Guid? ReviewOf)
+    Guid? ReviewOf)
 {
     [NotMapped] public Dictionary<int, string> Photos { get; } = [];
 
@@ -32,18 +32,14 @@ internal sealed record ConversationPhoto(Guid ConversationId, Guid ImageId);
 
 public sealed record TutorProgress(Guid ConversationId, string Status, string Answer, string? ErrorCode);
 
-/// <summary>An ordinary question has no answer mode. Only a review carries the answer to check.</summary>
+/// <summary>ReviewOf names the earlier answer that this attempt checks. It is absent for a question.</summary>
 public sealed record TutorAdmission(Guid Id, Guid ConversationId, List<TutorMessage> Messages,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AnswerMode = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReviewedAnswer = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? ReviewOf = null);
 
 public sealed class TutoringConflict(string code) : Exception(code);
 
 internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalStore originals)
 {
-    internal const string Deep = "deep";
-    internal const string Review = "review";
-
     internal const string Schema = """
         CREATE TABLE IF NOT EXISTS tutoring_execution (
             student_id uuid NOT NULL REFERENCES student_profile(id) ON DELETE CASCADE,
@@ -95,7 +91,7 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
             SELECT id AS "Id", conversation_id AS "ConversationId", retry_of AS "RetryOf", agent AS "Agent",
                 inputs AS "Inputs", status AS "Status", answer AS "Answer", error_code AS "ErrorCode",
                 created_at AS "CreatedAt", updated_at AS "UpdatedAt",
-                NULLIF(answer_mode,'standard') AS "AnswerMode", review_of AS "ReviewOf"
+                review_of AS "ReviewOf"
             FROM tutoring_visible_execution WHERE student_id={student}
                 AND ({conversation}::uuid IS NULL OR conversation_id={conversation})
                 AND ({execution}::uuid IS NULL OR id={execution})
@@ -169,7 +165,7 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
     }
 
     public async Task<TutorAdmission> AdmitAsync(Guid student, Guid id, Guid? conversation, Guid? retry,
-        TutorMessage[] questions, string agent, CancellationToken ct, string? mode = null, Guid? reviewOf = null)
+        TutorMessage[] questions, string agent, CancellationToken ct, Guid? reviewOf = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (!await LockStudentAsync(student, ct)) throw new TutoringConflict("CONVERSATION_NOT_FOUND");
@@ -185,8 +181,12 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
             throw new TutoringConflict("CONVERSATION_NOT_FOUND");
         if (retry.HasValue && await ProgressAsync(student, retry.Value, ct) == null)
             throw new TutoringConflict("EXECUTION_NOT_FOUND");
-        if (reviewOf.HasValue && (await ProgressAsync(student, reviewOf.Value, ct))?.ConversationId != conversation)
-            throw new TutoringConflict("EXECUTION_NOT_FOUND");
+        if (reviewOf.HasValue)
+        {
+            var target = await ProgressAsync(student, reviewOf.Value, ct);
+            if (target?.ConversationId != conversation) throw new TutoringConflict("EXECUTION_NOT_FOUND");
+            if (target!.Status != "completed") throw new TutoringConflict("EXECUTION_STATE_CHANGED");
+        }
         if (await db.Database.SqlQuery<Guid>($"SELECT id AS \"Value\" FROM tutoring_execution WHERE student_id={student} AND status='running'").AnyAsync(ct))
             throw new TutoringConflict("CONVERSATION_BUSY");
         if (retry is Guid prior)
@@ -197,24 +197,13 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
                 throw new TutoringConflict("EXECUTION_STATE_CHANGED");
             conversation = source.ConversationId;
             questions = source.Questions();
-            mode = source.AnswerMode;
             reviewOf = source.ReviewOf;
         }
         var owner = conversation ?? Guid.NewGuid();
         var messages = new List<TutorMessage>();
-        TutorAttempt? reviewed = null;
         if (conversation.HasValue)
         {
-            var completed = await AttemptsAsync(student, owner, null, true, ct);
-            if (reviewOf.HasValue)
-            {
-                // Only the newest answer can be checked, and a review is not itself reviewed.
-                reviewed = completed.LastOrDefault();
-                if (reviewed?.Id != reviewOf || reviewed?.AnswerMode == Review)
-                    throw new TutoringConflict("EXECUTION_STATE_CHANGED");
-                completed.RemoveAt(completed.Count - 1);
-            }
-            messages = History(completed);
+            messages = History(await AttemptsAsync(student, owner, null, true, ct));
         }
         else
         {
@@ -224,17 +213,15 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
                 INSERT INTO tutoring_conversation(student_id,id,title) VALUES ({student},{owner},{title})
                 """, ct);
         }
-        // A review asks the original question again and stores no input of its own.
-        messages.AddRange(reviewed?.Questions() ?? questions);
-        var saved = messages.Count + (reviewed == null ? 0 : 1);
-        if (saved >= 80 || messages.Sum(m => (long)(m.Image?.Length ?? 0)) > 128 * 1024 * 1024)
+        messages.AddRange(questions);
+        if (messages.Count >= 80 || messages.Sum(m => (long)(m.Image?.Length ?? 0)) > 128 * 1024 * 1024)
             throw new TutoringConflict("PAYLOAD_TOO_LARGE");
         var inputs = JsonSerializer.Serialize(questions.Select(q => q.Image == null ? q :
             q with { Image = q.Image[5..q.Image.IndexOf(';')] }), JsonSerializerOptions.Web);
         var photo = questions.Any(q => q.Image != null);
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO tutoring_execution(student_id,id,conversation_id,retry_of,agent,inputs,has_image,status,answer_mode,review_of)
-            VALUES ({student},{id},{owner},{retry},{agent},{inputs},{photo},'running',{mode ?? "standard"},{reviewOf})
+            INSERT INTO tutoring_execution(student_id,id,conversation_id,retry_of,agent,inputs,has_image,status,review_of)
+            VALUES ({student},{id},{owner},{retry},{agent},{inputs},{photo},'running',{reviewOf})
             """, ct);
         if (retry is Guid sourceId)
         {
@@ -250,7 +237,7 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
             await AttachPhotosAsync(student, owner, id, questions, ct);
         }
         await tx.CommitAsync(ct);
-        return new(id, owner, messages, mode, reviewed?.Answer);
+        return new(id, owner, messages, reviewOf);
     }
 
     private async Task AttachPhotosAsync(Guid student, Guid owner, Guid id, TutorMessage[] questions, CancellationToken ct)

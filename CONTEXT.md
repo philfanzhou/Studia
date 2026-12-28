@@ -8,7 +8,7 @@ A **Soft-deleted Tutoring Conversation** is hidden from learners and agents. Stu
 
 A **Tutoring Attempt** records one admitted question and its outcome. Retrying preserves the earlier attempt and only completed turns advance the conversation revision.
 
-A **Tutoring Review** is an attempt that checks the newest completed answer against its original question. It asks nothing new and leaves the original answer in place.
+A **Tutoring Review** is an attempt that checks an earlier answer in the same conversation. It asks nothing new and leaves the original answer in place.
 
 ## Learning analysis archive
 

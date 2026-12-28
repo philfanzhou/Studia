@@ -62,7 +62,7 @@ public sealed class MigrationDiscoveryPostgresTests
         "20261225000000_AddTutoring",
         "20261226000000_AddTutoringConversations",
         "20261226010000_AddTutoringSoftDeletion",
-        "20261228000000_AddTutoringAnswerModes",
+        "20261228000000_AddTutoringReviewLink",
     };
 
     [Fact]

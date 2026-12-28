@@ -8,8 +8,7 @@ namespace Ruoyu.Study.Student.Host.Tutoring;
 
 internal static class TutoringEndpoints
 {
-    private sealed record Submission(Guid? ConversationId, TutorMessage[]? Messages, string? AnswerMode);
-    private static readonly string[] AnswerModes = [TutoringStore.Deep, TutoringStore.Review];
+    private sealed record Submission(Guid? ConversationId, TutorMessage[]? Messages, Guid? ReviewOf);
     private const int MaxBody = 128 * 1024 * 1024;
 
     internal static void AddTutoring(this IServiceCollection services)
@@ -53,12 +52,8 @@ internal static class TutoringEndpoints
                 }, error.Message);
             }
         });
-        api.MapGet("/conversations", (Guid student, HttpContext http, TutoringStore store, CancellationToken ct) =>
-        {
-            http.Response.Headers["X-Tutor-Answer-Modes"] = string.Join(", ", AnswerModes);
-            return store.ListAsync(student, null, null, 0, int.MaxValue, ct);
-        });
-        api.MapGet("/answer-modes", () => new { modes = AnswerModes });
+        api.MapGet("/conversations", (Guid student, TutoringStore store, CancellationToken ct)
+            => store.ListAsync(student, null, null, 0, int.MaxValue, ct));
         api.MapGet("/conversations/{id:guid}", Detail);
         api.MapGet("/executions/{id:guid}", (Guid student, Guid id, TutoringStore store, CancellationToken ct)
             => Execution(student, id, false, store, ct));
@@ -66,11 +61,9 @@ internal static class TutoringEndpoints
             => Execution(student, id, true, store, ct));
         api.MapGet("/executions/{id:guid}/events", Watch);
         api.MapPost("/chat", (Guid student, HttpContext http, TutoringStore store)
-            => Start(student, null, null, http, store));
+            => Start(student, null, http, store));
         api.MapPost("/executions/{id:guid}/resume", (Guid student, Guid id, HttpContext http, TutoringStore store)
-            => Start(student, id, null, http, store));
-        api.MapPost("/executions/{id:guid}/review", (Guid student, Guid id, HttpContext http, TutoringStore store)
-            => Start(student, null, id, http, store));
+            => Start(student, id, http, store));
         api.MapPut("/executions/{id:guid}/progress", Save);
         api.MapPut("/conversations/{conversation:guid}/title", FinishTitleAsync);
     }
@@ -117,13 +110,11 @@ internal static class TutoringEndpoints
         Results.Json(new { error = new { code, message = "Tutoring request could not be processed." } }, statusCode: status);
 
     private static object Project(TutorAttempt row) => row.Status == "completed"
-        ? new { row.Id, row.ConversationId, row.Status, answer = "", row.UpdatedAt, row.AnswerMode }
-        : new { row.Id, row.ConversationId, row.Status, row.Answer, row.ErrorCode, row.UpdatedAt, row.AnswerMode, inputs = row.Questions() };
+        ? new { row.Id, row.ConversationId, row.Status, answer = "", row.UpdatedAt, row.ReviewOf }
+        : new { row.Id, row.ConversationId, row.Status, row.Answer, row.ErrorCode, row.UpdatedAt, row.ReviewOf, inputs = row.Questions() };
 
-    // The page labels saved deep answers and reviews. Ordinary messages keep their existing shape.
     private static IEnumerable<object> Transcript(IEnumerable<TutorAttempt> completed) => completed.SelectMany(row =>
-        row.Questions().Append<object>(row.AnswerMode == null ? new TutorMessage("assistant", row.Answer)
-            : new { role = "assistant", content = row.Answer, row.AnswerMode }));
+        row.Questions().Append<object>(new { role = "assistant", content = row.Answer, executionId = row.Id, row.ReviewOf }));
 
     private static async Task<IResult> Execution(Guid student, Guid id, bool stop, TutoringStore store, CancellationToken ct)
     {
@@ -157,13 +148,13 @@ internal static class TutoringEndpoints
         return System.Buffers.Text.Base64.IsValid(data, out var bytes) && bytes is > 0 and <= 10 * 1024 * 1024;
     }
 
-    private static async Task<IResult> Start(Guid student, Guid? retry, Guid? reviewOf, HttpContext http, TutoringStore store)
+    private static async Task<IResult> Start(Guid student, Guid? retry, HttpContext http, TutoringStore store)
     {
         var ct = http.RequestAborted;
         var id = Guid.NewGuid();
         Guid? conversation = null;
         TutorMessage[] questions = [];
-        string? mode = null;
+        Guid? reviewOf = null;
         if (http.Request.Headers.TryGetValue("X-Client-Execution-Id", out var proposed)
             && (!Guid.TryParseExact(proposed.ToString(), "D", out id) || id.Version != 4))
             return Error(400, "INVALID_REQUEST");
@@ -172,24 +163,18 @@ internal static class TutoringEndpoints
             Submission? body;
             try { body = await http.Request.ReadFromJsonAsync<Submission>(ct); }
             catch (JsonException) { return Error(400, "INVALID_REQUEST"); }
-            if (reviewOf.HasValue)
+            if (body?.ReviewOf is not null)
             {
-                // Studia supplies the reviewed question, photos and answer, so the caller cannot replace them.
-                if (body is not { ConversationId: not null, Messages: null, AnswerMode: null })
-                    return Error(400, "INVALID_REQUEST");
-                mode = TutoringStore.Review;
+                // A review records no question of its own.
+                if (body.ConversationId is null || body.Messages is not null) return Error(400, "INVALID_REQUEST");
             }
-            else
-            {
-                if (body?.Messages is not { Length: >= 1 and <= 9 } batch || batch.Any(q => !Valid(q))
-                    || body.AnswerMode is not (null or TutoringStore.Deep))
-                    return Error(400, "INVALID_REQUEST");
-                questions = batch;
-                mode = body.AnswerMode;
-            }
+            else if (body?.Messages is not { Length: >= 1 and <= 9 } batch || batch.Any(q => !Valid(q)))
+                return Error(400, "INVALID_REQUEST");
+            else questions = batch;
+            reviewOf = body.ReviewOf;
             conversation = body.ConversationId;
         }
-        var admission = await store.AdmitAsync(student, id, conversation, retry, questions, "ai-tutor", ct, mode, reviewOf);
+        var admission = await store.AdmitAsync(student, id, conversation, retry, questions, "ai-tutor", ct, reviewOf);
         return Results.Ok(admission);
     }
 
