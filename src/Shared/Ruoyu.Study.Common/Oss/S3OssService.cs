@@ -67,6 +67,7 @@ public class S3OssService : IOssService, IStreamingObjectReader
     private readonly IMinioClient _internalClient;
     private readonly IMinioClient _presignClient;
     private readonly string _bucketName;
+    private readonly SemaphoreSlim? _downloads;
     private readonly PathPrefixValidator? _prefixValidator;
     private readonly Uri? _publicBaseUri;
 
@@ -74,6 +75,8 @@ public class S3OssService : IOssService, IStreamingObjectReader
     {
         ArgumentNullException.ThrowIfNull(options);
 
+        if (options.DownloadConcurrency is int limit)
+            _downloads = new SemaphoreSlim(limit, limit);
         _bucketName = options.BucketName;
         _prefixValidator = allowedPrefixes != null ? new PathPrefixValidator(allowedPrefixes) : null;
         _internalClient = BuildClient(
@@ -140,7 +143,9 @@ public class S3OssService : IOssService, IStreamingObjectReader
                 await consume(source, linked.Token);
                 completed = true;
             });
-        await _internalClient.GetObjectAsync(args, ct);
+        if (_downloads != null) await _downloads.WaitAsync(ct);
+        try { await _internalClient.GetObjectAsync(args, ct); }
+        finally { _downloads?.Release(); }
         ct.ThrowIfCancellationRequested();
         if (!completed) throw new IOException("Object transfer did not complete.");
     }
@@ -357,6 +362,7 @@ public class S3OssService : IOssService, IStreamingObjectReader
 
 public class OssOptions
 {
+    public int? DownloadConcurrency { get; set; }
     public string InternalEndpoint { get; set; } = "localhost:8333";
     public bool InternalSecure { get; set; }
     public string AccessKey { get; set; } = string.Empty;
