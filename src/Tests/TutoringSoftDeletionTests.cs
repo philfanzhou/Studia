@@ -73,6 +73,8 @@ public sealed partial class TutoringTests
         await DatabaseInitializer.InitializeAsync(db, NullLoggerFactory.Instance);
         Assert.Empty(await store.ListAsync(student.Id, id, null, 0, 1, default));
         await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(previous));
+        // Later migrations were already reverted before this refusal. Restore the schema that the store needs.
+        await db.Database.MigrateAsync();
         Assert.Equal(TutoringStore.VisibilityResult.Success, await store.SetDeletedAsync(student.Id, id, false, actor, null, default));
         Assert.Equal("saved", Assert.Single(await store.AttemptsAsync(student.Id, id, null, true, default)).Answer);
         await Assert.ThrowsAsync<PostgresException>(() => db.Database.MigrateAsync(previous));
