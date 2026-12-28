@@ -151,12 +151,12 @@ public class ImageUploadDomainService
         ImageFingerprintModel fingerprint,
         HashSet<string>? realHashesRepairedInThisRun = null)
     {
-        byte[] imageBytes;
+        string realHash;
         try
         {
             using var stream = await _ossService.DownloadAsync(fingerprint.OssPath).ConfigureAwait(false);
-            imageBytes = new byte[stream.Length];
-            await stream.ReadAsync(imageBytes, 0, imageBytes.Length).ConfigureAwait(false);
+            var hashBytes = await SHA256.HashDataAsync(stream).ConfigureAwait(false);
+            realHash = Convert.ToHexStringLower(hashBytes);
         }
         catch (Exception ex)
         {
@@ -167,7 +167,6 @@ public class ImageUploadDomainService
             return SyntheticFingerprintReconcileOutcome.DeletedUnreadableObject;
         }
 
-        var realHash = ComputeSha256Hash(imageBytes);
         var repairedEarlierInThisRun = realHashesRepairedInThisRun != null
             && realHashesRepairedInThisRun.Contains(BuildRealHashKey(fingerprint.StudentId, realHash));
 
