@@ -8,6 +8,8 @@ A **Soft-deleted Tutoring Conversation** is hidden from learners and agents. Stu
 
 A **Tutoring Attempt** records one admitted question and its outcome. Retrying preserves the earlier attempt and only completed turns advance the conversation revision.
 
+A **Tutoring Review** is an attempt that checks the newest completed answer against its original question. It asks nothing new and leaves the original answer in place.
+
 ## Learning analysis archive
 
 An **Exercise homework link** identifies one ordinary Exercita assignment made from one learner-visible exercise PDF in a particular revision. A reservation supports retry and only a confirmed link identifies assigned work.

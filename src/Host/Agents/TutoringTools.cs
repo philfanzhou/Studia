@@ -49,7 +49,7 @@ internal sealed class TutoringTools(TutoringStore store, StudentDbContext db, IS
     }
 
     [McpServerTool(Name = "get_tutoring_conversation", ReadOnly = true, Destructive = false, OpenWorld = false)]
-    [Description("按时间顺序逐页读取答疑问题、回答、重试和状态。仅 completed 是完整回答。图片按 executionId 和 index 单独读取。")]
+    [Description("按时间顺序逐页读取答疑问题、回答、重试和状态。仅 completed 是完整回答。answerMode=review 是对 reviewOf 那轮回答的复核，不是新问题，也没有 inputs。图片按 executionId 和 index 单独读取。")]
     public async Task<object> Detail(Guid studentId, Guid conversationId, CancellationToken ct, int page = 1)
     {
         Require(studentId, "get_tutoring_conversation", page);
@@ -61,7 +61,7 @@ internal sealed class TutoringTools(TutoringStore store, StudentDbContext db, IS
         var latest = await store.LatestAsync(studentId, conversationId, ct);
         return new
         {
-            summary, executionId = row.Id, row.RetryOf, row.Agent, row.Status, row.Answer, row.ErrorCode,
+            summary, executionId = row.Id, row.RetryOf, row.AnswerMode, row.ReviewOf, row.Agent, row.Status, row.Answer, row.ErrorCode,
             row.CreatedAt, row.UpdatedAt, hasMore = latest != row.Id,
             inputs = row.Questions().Select((q, index) => new { index, q.Content, hasImage = q.Image != null })
         };
