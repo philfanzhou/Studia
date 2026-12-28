@@ -295,8 +295,9 @@ public class ImageUploadDomainService
         }
 
         // Remove matching image path entries from the record (match by Path property)
-        var remainingImagePaths = record.ImagePaths.Where(p => !imagePathsToRemove.Contains(p.Path)).ToList();
-        var imagesToDelete = record.ImagePaths.Where(p => imagePathsToRemove.Contains(p.Path)).ToList();
+        var pathsToRemove = imagePathsToRemove.ToHashSet(StringComparer.Ordinal);
+        var remainingImagePaths = record.ImagePaths.Where(p => !pathsToRemove.Contains(p.Path)).ToList();
+        var imagesToDelete = record.ImagePaths.Where(p => pathsToRemove.Contains(p.Path)).ToList();
 
         if (remainingImagePaths.Count == 0)
         {
