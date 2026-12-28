@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
+using Microsoft.AspNetCore.Http;
+using Ruoyu.Study.Student.Service;
 using Ruoyu.Study.Common.Oss;
 using Ruoyu.Study.Student.Database;
 using Ruoyu.Study.Student.Database.Repositories;
@@ -54,6 +56,26 @@ public class UploadRecordStateTests : IDisposable
     }
 
     public void Dispose() => _dbContext.Dispose();
+
+    [Fact]
+    public async Task UploadPageUsesOnlyCurrentOwnedImage()
+    {
+        const string key = "uploads/student-1/2026/01/01/legacy/upload_0.jpg";
+        var item = await SeedRecordAsync(paths: [key, "uploads/student-2/a.jpg",
+            "uploads/student-1/../student-2/page.jpg", "uploads/originals/a.jpg"]);
+        var http = new DefaultHttpContext();
+        Task<IResult> Read(string student, int page) => ImageUploadHttpEndpoints.ReadUploadPageAsync(
+            student, item.Id, page, _domainService, _ossServiceMock.Object, http);
+        foreach (var page in new[] { -1, 0, 2, 3, 4, 5 })
+            Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.NotFound>(await Read("student-1", page));
+        Assert.IsType<Microsoft.AspNetCore.Http.HttpResults.NotFound>(await Read("student-2", 1));
+        _ossServiceMock.VerifyNoOtherCalls();
+        _ossServiceMock.Setup(x => x.ObjectExistsAsync(key)).ReturnsAsync(true);
+        _ossServiceMock.Setup(x => x.DownloadAsync(key)).ReturnsAsync(new MemoryStream([1, 2, 3]));
+        Assert.Equal("image/jpeg", Assert.IsAssignableFrom<IContentTypeHttpResult>(await Read("student-1", 1)).ContentType);
+        Assert.Equal("private, no-store", http.Response.Headers.CacheControl.ToString());
+        _ossServiceMock.Verify(x => x.DownloadAsync(key), Times.Once);
+    }
 
     private async Task<ImageUploadRecordModel> SeedRecordAsync(
         string studentId = "student-1",

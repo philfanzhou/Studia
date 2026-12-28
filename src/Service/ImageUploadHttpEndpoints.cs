@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
+using Ruoyu.Study.Common.Oss;
 using Ruoyu.Study.Student.Domain.Models;
 using Ruoyu.Study.Student.Domain.Repositories;
 using Ruoyu.Study.Student.Domain.Services;
@@ -21,7 +22,7 @@ public static partial class ImageUploadHttpEndpoints
     {
         var group = app.MapGroup("/api");
 
-        // ===== Per-student upload operations (9) =====
+        group.MapGet("/students/{studentId}/uploads/{recordId:guid}/pages/{position:int}", ReadUploadPageAsync);
         group.MapGet("/students/{studentId}/uploads/{recordId:guid}", GetUploadRecord);
         group.MapGet("/students/{studentId}/uploads", GetUploadRecords);
         group.MapDelete("/students/{studentId}/uploads/{recordId:guid}", DeleteUploadRecord);
@@ -36,6 +37,25 @@ public static partial class ImageUploadHttpEndpoints
         group.MapGet("/uploads", GetAllUploadRecords);
 
         return app;
+    }
+
+    // Only the current learner-scoped record selects the object. Never accept a key or follow a URL.
+    internal static async Task<IResult> ReadUploadPageAsync(string studentId, Guid recordId, int position,
+        ImageUploadDomainService uploads, IOssService storage, HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "private, no-store";
+        if (string.IsNullOrWhiteSpace(studentId) || recordId == Guid.Empty || position < 1)
+            return Results.NotFound();
+        var record = await uploads.GetUploadRecordAsync(recordId, studentId);
+        if (record?.Id != recordId || record.StudentId != studentId || position > record.ImagePaths.Count)
+            return Results.NotFound();
+        var key = record.ImagePaths[position - 1]?.Path;
+        if (key == null || SharedOriginalKeys.IsReservedOrUnsafe(key) ||
+            !key.StartsWith($"uploads/{studentId}/", StringComparison.Ordinal) ||
+            !(key.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+              key.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)))
+            return Results.NotFound();
+        return await OssHttpEndpoints.ReadJpegAsync(key, storage, http);
     }
 
     // 3. GET /api/students/{studentId}/uploads/{recordId} — 查询上传记录详情

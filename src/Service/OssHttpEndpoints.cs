@@ -159,6 +159,11 @@ public static partial class OssHttpEndpoints
             || !objectPath.StartsWith("uploads/homework/", StringComparison.Ordinal)
             || objectPath.Contains("..", StringComparison.Ordinal))
             return Results.BadRequest();
+        return await ReadJpegAsync(objectPath, ossService, http);
+    }
+
+    internal static async Task<IResult> ReadJpegAsync(string objectPath, IOssService ossService, HttpContext http)
+    {
         if (ossService is IStreamingObjectReader reader)
         {
             var length = await reader.GetLengthAsync(objectPath, http.RequestAborted);
