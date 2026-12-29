@@ -64,6 +64,7 @@ public static class ObjectReader
 
 public class S3OssService : IOssService, IStreamingObjectReader
 {
+    private readonly bool _dedicatedBucket;
     private readonly IMinioClient _internalClient;
     private readonly IMinioClient _presignClient;
     private readonly string _bucketName;
@@ -78,6 +79,7 @@ public class S3OssService : IOssService, IStreamingObjectReader
         if (options.DownloadConcurrency is int limit)
             _downloads = new SemaphoreSlim(limit, limit);
         _bucketName = options.BucketName;
+        _dedicatedBucket = options.DedicatedBucket;
         _prefixValidator = allowedPrefixes != null ? new PathPrefixValidator(allowedPrefixes) : null;
         _internalClient = BuildClient(
             options.InternalEndpoint,
@@ -175,22 +177,27 @@ public class S3OssService : IOssService, IStreamingObjectReader
     }
 
     public async Task<bool> ObjectExistsAsync(string objectPath) =>
-        await GetLengthAsync(objectPath, CancellationToken.None) > 0;
+        await GetLengthAsync(objectPath, CancellationToken.None) is not null;
 
-    public async Task<long?> GetLengthAsync(string objectPath, CancellationToken ct)
+    public Task<long?> GetLengthAsync(string objectPath, CancellationToken ct) =>
+        ProbeLengthAsync(_internalClient, _bucketName, objectPath, ct);
+
+    internal static async Task<long?> ProbeLengthAsync(IMinioClient client, string bucket, string objectPath, CancellationToken ct)
     {
         try
         {
             var statArgs = new StatObjectArgs()
-                .WithBucket(_bucketName)
+                .WithBucket(bucket)
                 .WithObject(objectPath);
 
-            var stat = await _internalClient.StatObjectAsync(statArgs, ct);
-            return stat?.Size;
+            var stat = await client.StatObjectAsync(statArgs, ct);
+            return stat?.Size ?? throw new IOException("Missing S3 object metadata.");
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch
+        catch (Minio.Exceptions.ObjectNotFoundException)
         {
+            // A missing bucket can also produce a 404 on HEAD. Never infer key absence from that.
+            if (!await client.BucketExistsAsync(new BucketExistsArgs().WithBucket(bucket), ct))
+                throw new IOException("Cannot confirm the configured S3 bucket.");
             return null;
         }
     }
@@ -313,6 +320,7 @@ public class S3OssService : IOssService, IStreamingObjectReader
         var beArgs = new BucketExistsArgs().WithBucket(_bucketName);
         if (!await _internalClient.BucketExistsAsync(beArgs))
         {
+            if (_dedicatedBucket) throw new IOException("Provision the dedicated bucket before enabling writes.");
             var mbArgs = new MakeBucketArgs().WithBucket(_bucketName);
             await _internalClient.MakeBucketAsync(mbArgs);
         }
@@ -362,6 +370,7 @@ public class S3OssService : IOssService, IStreamingObjectReader
 
 public class OssOptions
 {
+    public bool DedicatedBucket { get; set; }
     public int? DownloadConcurrency { get; set; }
     public string InternalEndpoint { get; set; } = "localhost:8333";
     public bool InternalSecure { get; set; }

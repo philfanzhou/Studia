@@ -227,3 +227,30 @@ Waiting callers can cancel. Budget all replicas together. A lower limit can
 increase download latency. Compare download throughput and P95 with edit
 and CRUD P95 under concurrent load before retaining a value. To roll back,
 remove the setting and restart the service.
+
+## Image storage cutover
+
+Existing installations keep the shared bucket and legacy fingerprint lookup across
+`uploads/`, `mistakes/` and `homework/` by default. The signing API accepts
+only safe Studia image keys under `uploads/` and `homework/`. Shared originals
+under `uploads/originals/` still require the protected API. Startup no longer
+purges old thumbnails.
+
+1. Drain writers and restart every instance with `Oss__MaintenanceMode=true`
+   (default false). All routes including health return 503. Application workers and
+   database initialization do not run. Check for other writers and outstanding signed URLs.
+2. Inventory historical foreign fingerprints before splitting. Resolve any remaining
+   `mistakes/` references with Emenda. Provision the target, copy files with their
+   original keys and verify the full inventory including private originals and thumbnails.
+3. Set `Oss__BucketName` and `Oss__DedicatedBucket=true` only after verification.
+   Dedicated mode never creates a missing bucket. It limits writes to `uploads/`,
+   checks exact owned fingerprint keys and retains foreign rows without probing them.
+   A confirmed missing key in an existing bucket can still cause fingerprint deletion.
+   An empty or incomplete target must never go live.
+4. Clear maintenance mode and restart. Test protected original reads, legacy links,
+   duplicate detection and new uploads. On rollback fence writers again, reconcile
+   new writes and restore the prior bucket and mode together.
+
+The S3 identity needs bucket existence checks as well as object metadata access.
+Network, permission and bucket failures do not prove an object is missing. Uncertain
+synthetic fingerprint reads are retried in a later pass.

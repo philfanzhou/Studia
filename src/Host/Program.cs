@@ -38,6 +38,19 @@ builder.WebHost.ConfigureKestrel(options =>
     });
 });
 
+// Start only the HTTP listener. No migrations, background jobs or application routes.
+if (builder.Configuration.GetValue<bool>("Oss:MaintenanceMode"))
+{
+    var paused = builder.Build();
+    paused.Run(context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return Task.CompletedTask;
+    });
+    paused.Run();
+    return;
+}
+
 builder.Services.AddMistakeIntegrationAuthentication(builder.Configuration);
 builder.Services.AddStudiaAgents();
 builder.Services.AddTutoring();
@@ -51,6 +64,7 @@ builder.Services.AddDbContext<StudentDbContext>(options =>
 });
 
 var ossOptions = builder.Configuration.GetSection("Oss").Get<OssOptions>() ?? new OssOptions();
+builder.Services.AddSingleton(ossOptions);
 var useLocalOss = Environment.GetEnvironmentVariable("USE_LOCAL_OSS") == "1";
 if (useLocalOss)
 {
@@ -61,7 +75,7 @@ else
 {
     builder.Services.AddSingleton<IOssService>(new S3OssService(
         ossOptions,
-        new[] { "uploads/", "mistakes/" }));
+        ossOptions.DedicatedBucket ? new[] { "uploads/" } : new[] { "uploads/", "mistakes/" }));
 }
 
 builder.Services.AddScoped<IStudentProfileRepository, StudentProfileRepository>();
@@ -180,41 +194,5 @@ app.MapLearningGateway();
 app.MapHealthChecks("/health");
 
 app.MapGet("/", () => "Student Learning WebAPI Service is running.");
-
-// 一次性迁移清理：删除 uploads/thumbnails/ 下的旧缩略图
-// 此逻辑为一次性迁移清理，后续版本可删除
-using (var scope = app.Services.CreateScope())
-{
-    var ossService = scope.ServiceProvider.GetRequiredService<IOssService>();
-    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-
-    try
-    {
-        var oldThumbnails = await ossService.ListObjectsAsync("uploads/thumbnails/");
-        if (oldThumbnails.Count == 0)
-        {
-            logger.LogInformation("No old thumbnails under uploads/thumbnails/ to clean up");
-        }
-        else
-        {
-            logger.LogInformation("Cleaning up {Count} old thumbnails under uploads/thumbnails/", oldThumbnails.Count);
-            var deletedCount = 0;
-            long totalSize = 0;
-            foreach (var obj in oldThumbnails)
-            {
-                totalSize += obj.Size;
-                if (await ossService.DeleteAsync(obj.ObjectPath))
-                    deletedCount++;
-            }
-            logger.LogInformation("Old thumbnail cleanup complete: deleted {Deleted}/{Total} files, total size {SizeMB:F2} MB",
-                deletedCount, oldThumbnails.Count, totalSize / (1024.0 * 1024.0));
-        }
-    }
-    catch (Exception ex)
-    {
-        logger.LogWarning(ex, "Failed to clean up old thumbnails, continuing startup");
-    }
-}
-
 
 app.Run();

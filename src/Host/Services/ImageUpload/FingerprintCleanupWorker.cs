@@ -195,9 +195,7 @@ public class FingerprintCleanupWorker : BackgroundService
     // Reconciles legacy synthetic-hash fingerprint rows (hash holds a Guid written by the
     // pre-IKJFES fallback). Rows are selected by Guid hash shape in batches, each row is
     // dispositioned via ImageUploadDomainService.ReconcileSyntheticFingerprintAsync, and
-    // each batch is persisted before the next one is fetched. Every selected row leaves
-    // the Guid-form set (hash repaired to real hex or row deleted), so the loop converges;
-    // a failed batch is retried on the next cycle while rows keep their Guid form. IKJFIW.
+    // keyset paging skips deferred rows until the next pass.
     private async Task ReconcileSyntheticHashFingerprintsAsync(
         IServiceScope scope,
         int batchSize,
@@ -210,12 +208,14 @@ public class FingerprintCleanupWorker : BackgroundService
         var totalRepaired = 0;
         var totalSuperseded = 0;
         var totalUnreadableDeleted = 0;
+        Guid? afterId = null;
         var realHashesRepairedInThisRun = new HashSet<string>();
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            var rows = await fingerprintRepo.GetSyntheticHashRowsAsync(batchSize).ConfigureAwait(false);
+            var rows = await fingerprintRepo.GetSyntheticHashRowsAsync(batchSize, afterId).ConfigureAwait(false);
             if (rows.Count == 0) break;
+            afterId = rows[^1].Id;
 
             foreach (var row in rows)
             {

@@ -225,7 +225,7 @@ public static partial class OssHttpEndpoints
 
         if (string.IsNullOrWhiteSpace(request.ObjectPath))
             return StudentHttpResponse.BadRequest("object_path is required");
-        if (Domain.Services.SharedOriginalKeys.IsReservedOrUnsafe(request.ObjectPath))
+        if (!Domain.Services.SharedOriginalKeys.IsStudentImage(request.ObjectPath))
             return StudentHttpResponse.NotFound("Object not found.");
 
         var expirySeconds = request.ExpirySeconds > 0 ? request.ExpirySeconds : DefaultPresignedUrlExpirySeconds;
@@ -262,7 +262,7 @@ public static partial class OssHttpEndpoints
         catch (Exception ex)
         {
             logger.LogError(ex, "GetPresignedUrl: failed for path {Path}", request.ObjectPath);
-            return StudentHttpResponse.Internal($"Failed to generate presigned URL: {ex.Message}");
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
     }
 }

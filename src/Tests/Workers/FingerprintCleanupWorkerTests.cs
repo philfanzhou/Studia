@@ -85,6 +85,25 @@ public class FingerprintCleanupWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task TransientFailureKeepsRowAndAdvancesToNextPage()
+    {
+        var worker = CreateWorker(new FingerprintCleanupOptions { IntervalHours = 1, BatchSize = 1 });
+        await SeedFingerprintAsync(Guid.Parse("10000000-0000-0000-0000-000000000001"),
+            Guid.NewGuid().ToString(), "s1", Guid.NewGuid(), "uploads/s1/slow.jpg");
+        await SeedFingerprintAsync(Guid.Parse("20000000-0000-0000-0000-000000000002"),
+            Guid.NewGuid().ToString(), "s1", Guid.NewGuid(), "uploads/s1/ok.jpg");
+        _mockOssService.Setup(x => x.DownloadAsync("uploads/s1/slow.jpg")).ThrowsAsync(new IOException("timeout"));
+        _mockOssService.Setup(x => x.DownloadAsync("uploads/s1/ok.jpg")).ReturnsAsync(new MemoryStream([1, 2]));
+
+        await worker.InvokeCleanupForTestingAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        var remaining = Assert.Single(await _fingerprintRepo.GetSyntheticHashRowsAsync(10));
+        Assert.Equal("uploads/s1/slow.jpg", remaining.OssPath);
+        Assert.True(await _fingerprintRepo.ExistsByOssPathAsync("uploads/s1/ok.jpg"));
+        _mockOssService.Verify(x => x.DownloadAsync("uploads/s1/slow.jpg"), Times.Once);
+    }
+
+    [Fact]
     public async Task CleanupByStatusAsync_ShouldDeleteExpiredProcessingRecords()
     {
         var opts = new FingerprintCleanupOptions
@@ -355,7 +374,7 @@ public class FingerprintCleanupWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ReconcileSyntheticHashRows_ShouldDeleteGuidRowWhenObjectUnreadable()
+    public async Task ReconcileSyntheticHashRows_ShouldDeleteGuidRowWhenConfirmedMissing()
     {
         var opts = new FingerprintCleanupOptions { IntervalHours = 1, BatchSize = 100 };
         var worker = CreateWorker(opts);
@@ -363,7 +382,7 @@ public class FingerprintCleanupWorkerTests : IDisposable
         var guidHash = Guid.NewGuid().ToString();
         await SeedFingerprintAsync(Guid.NewGuid(), guidHash, "s1", Guid.NewGuid(), "uploads/s1/zombie.jpg");
         _mockOssService.Setup(x => x.DownloadAsync("uploads/s1/zombie.jpg"))
-            .ThrowsAsync(new IOException("object not found"));
+            .ThrowsAsync(new FileNotFoundException("object not found"));
 
         await worker.InvokeCleanupForTestingAsync(CancellationToken.None);
 
@@ -435,7 +454,7 @@ public class FingerprintCleanupWorkerTests : IDisposable
         _mockOssService.Setup(x => x.DownloadAsync("uploads/s1/repair.jpg"))
             .ReturnsAsync(new MemoryStream(imageBytes));
         _mockOssService.Setup(x => x.DownloadAsync("uploads/s1/zombie.jpg"))
-            .ThrowsAsync(new IOException("object not found"));
+            .ThrowsAsync(new FileNotFoundException("object not found"));
 
         await worker.InvokeCleanupForTestingAsync(CancellationToken.None);
 

@@ -7,6 +7,13 @@ if [[ -v Oss__DownloadConcurrency && ! "${Oss__DownloadConcurrency}" =~ ^[1-9][0
   exit 2
 fi
 
+for flag in Oss__MaintenanceMode Oss__DedicatedBucket; do
+  if [[ -v $flag && ! ${!flag} =~ ^([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])$ ]]; then
+    echo "$flag must be true or false." >&2
+    exit 2
+  fi
+done
+
 pool_args=()
 if [[ -n ${Database__Pool__MaximumSize+x} ]]; then
   if [[ ! $Database__Pool__MaximumSize =~ ^[1-9][0-9]{0,8}$ ]]; then
@@ -111,6 +118,7 @@ docker run -d \
   -e CONSUL_HTTP_ADDR="${CONSUL_HTTP_ADDR}" \
   -e CONSUL_TOKEN="${CONSUL_TOKEN}" \
   -e AdminStudentDirectory__EmendaApiKey="${STUDIA_ADMIN_DIRECTORY_EMENDA_API_KEY:-}" \
+  -e Oss__MaintenanceMode -e Oss__DedicatedBucket \
   -e Oss__DownloadConcurrency \
   "${pool_args[@]}" \
   -e Database__Name="${DB_NAME}" \

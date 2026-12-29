@@ -16,7 +16,7 @@ public sealed class SourceObjectProtection : ISourceObjectProtection
 
     public async Task<bool> DeleteIfUnreferencedAsync(string key, IOssService oss, CancellationToken cancellationToken = default)
     {
-        if (Domain.Services.SharedOriginalKeys.IsReservedOrUnsafe(key)) return false;
+        if (!Domain.Services.SharedOriginalKeys.IsStudentImage(key)) return false;
         try
         {
             await using var context = SourceObjectLocks.FreshContext(_context);

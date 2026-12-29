@@ -31,7 +31,8 @@ public enum SyntheticFingerprintReconcileOutcome
 {
     Repaired = 0,
     SupersededByExistingRow = 1,
-    DeletedUnreadableObject = 2
+    DeletedUnreadableObject = 2,
+    Deferred = 3
 }
 
 public class ImageUploadDomainService
@@ -43,6 +44,7 @@ public class ImageUploadDomainService
     private readonly IImageUploadRecordRepository _uploadRecordRepository;
     private readonly IImageFingerprintRepository _imageFingerprintRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly bool _dedicatedBucket;
     private readonly IOssService _ossService;
     private readonly ISourceObjectProtection _sourceObjectProtection;
     private readonly IUploadAnalysisQueue _analysisQueue;
@@ -55,7 +57,8 @@ public class ImageUploadDomainService
         IOssService ossService,
         IUploadAnalysisQueue analysisQueue,
         ILogger<ImageUploadDomainService> logger,
-        ISourceObjectProtection sourceObjectProtection)
+        ISourceObjectProtection sourceObjectProtection,
+        OssOptions? storageOptions = null)
     {
         _uploadRecordRepository = uploadRecordRepository;
         _imageFingerprintRepository = imageFingerprintRepository;
@@ -64,6 +67,7 @@ public class ImageUploadDomainService
         _analysisQueue = analysisQueue;
         _logger = logger;
         _sourceObjectProtection = sourceObjectProtection;
+        _dedicatedBucket = storageOptions?.DedicatedBucket ?? false;
     }
 
     private static string ComputeSha256Hash(byte[] imageBytes)
@@ -72,14 +76,15 @@ public class ImageUploadDomainService
         return Convert.ToHexString(hashBytes).ToLowerInvariant();
     }
 
-    // Lazy validation for a fingerprint hit. Returns true if the fingerprint points to a real
-    // object in OSS (real duplicate); returns false if the object is gone everywhere (the
-    // fingerprint is a zombie and is deleted). When the original oss_path is missing but the
-    // object exists under another configured prefix (e.g. uploads/ -> mistakes/), the
-    // fingerprint's oss_path is updated to the new location and treated as a real duplicate.
-    // REQ-LAZY-01 ~ REQ-LAZY-05.
+    private bool CanProbe(string key) => SharedOriginalKeys.IsStudentImage(key)
+        || (!_dedicatedBucket && !SharedOriginalKeys.IsReservedOrUnsafe(key)
+            && key.StartsWith(OssPathPrefixConstants.Mistakes, StringComparison.Ordinal));
+
+    // Keep out-of-scope historical references. They cannot be disproved in this bucket.
     internal async Task<bool> ValidateAndUpdateFingerprintAsync(ImageFingerprintModel fingerprint)
     {
+        if (!CanProbe(fingerprint.OssPath)) return true;
+
         // Step 1: HEAD-check the recorded oss_path.
         if (await _ossService.ObjectExistsAsync(fingerprint.OssPath).ConfigureAwait(false))
         {
@@ -88,22 +93,17 @@ public class ImageUploadDomainService
 
         // Step 2: original path missing — try each configured prefix with the same suffix.
         var suffix = TryStripPrefix(fingerprint.OssPath, out var currentPrefix);
-        if (suffix == null)
-        {
-            // Could not determine current prefix; treat as zombie.
-            await _imageFingerprintRepository.RemoveByOssPathAsync(fingerprint.OssPath).ConfigureAwait(false);
-            return false;
-        }
+        if (suffix == null) return true;
 
         foreach (var prefix in OssPathPrefixConstants.All)
         {
-            if (string.Equals(prefix, currentPrefix, StringComparison.Ordinal))
+            if (_dedicatedBucket || string.Equals(prefix, currentPrefix, StringComparison.Ordinal))
             {
                 continue;
             }
 
             var candidatePath = prefix + suffix;
-            if (await _ossService.ObjectExistsAsync(candidatePath).ConfigureAwait(false))
+            if (CanProbe(candidatePath) && await _ossService.ObjectExistsAsync(candidatePath).ConfigureAwait(false))
             {
                 // Step 3: found under another prefix — update the fingerprint path, keep it.
                 var oldPath = fingerprint.OssPath;
@@ -141,8 +141,7 @@ public class ImageUploadDomainService
     //   - readable and no existing (real hash, student) row → row hash repaired in place;
     //   - readable but an existing row already holds (real hash, student) → the Guid
     //     row is deleted (one fingerprint per student+hash invariant);
-    //   - unreadable/gone object → the row is deleted as a zombie (same disposition
-    //     as the orphan reconciliation).
+    //   - only confirmed missing objects permit deletion. Retry uncertain reads later.
     // IKJFIW. realHashesRepairedInThisRun carries the (studentId, realHash) keys
     // repaired earlier in the same worker pass: pending unsaved changes are not
     // visible to SQL queries, so without it two Guid rows of the same student
@@ -151,6 +150,7 @@ public class ImageUploadDomainService
         ImageFingerprintModel fingerprint,
         HashSet<string>? realHashesRepairedInThisRun = null)
     {
+        if (!CanProbe(fingerprint.OssPath)) return SyntheticFingerprintReconcileOutcome.Deferred;
         string realHash;
         try
         {
@@ -160,11 +160,12 @@ public class ImageUploadDomainService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex,
-                "Object {ObjectPath} behind a synthetic-hash fingerprint is unreadable; deleting the zombie row",
-                fingerprint.OssPath);
-            await _imageFingerprintRepository.RemoveByIdAsync(fingerprint.Id).ConfigureAwait(false);
-            return SyntheticFingerprintReconcileOutcome.DeletedUnreadableObject;
+            if (ex is FileNotFoundException or Minio.Exceptions.ObjectNotFoundException
+                && !await ValidateAndUpdateFingerprintAsync(fingerprint).ConfigureAwait(false))
+                return SyntheticFingerprintReconcileOutcome.DeletedUnreadableObject;
+
+            _logger.LogWarning("Deferring fingerprint {Id} after {Error}", fingerprint.Id, ex.GetType().Name);
+            return SyntheticFingerprintReconcileOutcome.Deferred;
         }
 
         var repairedEarlierInThisRun = realHashesRepairedInThisRun != null
