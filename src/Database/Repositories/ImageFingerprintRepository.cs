@@ -111,14 +111,15 @@ public class ImageFingerprintRepository : IImageFingerprintRepository
     // SHA-256 hex (64 lowercase chars). The hyphen positions are part of the Guid
     // D-format so they translate to SQL; Guid.TryParse is applied in memory as the
     // exact final guard.
-    public async Task<List<ImageFingerprintModel>> GetSyntheticHashRowsAsync(int batchSize)
+    public async Task<List<ImageFingerprintModel>> GetSyntheticHashRowsAsync(int batchSize, Guid? afterId = null)
     {
         var entities = await _dbContext.Set<ImageFingerprintEntity>()
-            .Where(f => f.Hash.Length == 36
+            .Where(f => (afterId == null || f.Id > afterId) && f.Hash.Length == 36
                 && f.Hash.Substring(8, 1) == "-"
                 && f.Hash.Substring(13, 1) == "-"
                 && f.Hash.Substring(18, 1) == "-"
                 && f.Hash.Substring(23, 1) == "-")
+            .OrderBy(f => f.Id)
             .Take(batchSize)
             .ToListAsync().ConfigureAwait(false);
 

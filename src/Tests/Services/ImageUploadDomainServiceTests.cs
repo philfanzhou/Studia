@@ -27,6 +27,32 @@ public class ImageUploadDomainServiceTests : TestBase
             _mockImageUploadLogger.Object, new global::Ruoyu.Study.Student.Domain.Tests.TestSourceObjectProtection());
     }
 
+    [Theory]
+    [InlineData("uploads/a.jpg", true)]
+    [InlineData("homework/old.jpg", true)]
+    [InlineData("uploads/originals/private.jpg", false)]
+    [InlineData("uploads/../emenda/x.jpg", false)]
+    [InlineData("mistakes/a.jpg", false)]
+    [InlineData("questions/a.jpg", false)]
+    public void OnlyStudentImagesCanBeSignedOrRemoved(string key, bool allowed)
+        => Assert.Equal(allowed, SharedOriginalKeys.IsStudentImage(key));
+
+    [Fact]
+    public async Task DedicatedBucketDoesNotProbeOrRewriteForeignKeys()
+    {
+        var service = new ImageUploadDomainService(_imageUploadRecordRepository, _imageFingerprintRepository,
+            _unitOfWork, _mockOssService.Object, _uploadAnalysisQueue, _mockImageUploadLogger.Object,
+            new TestSourceObjectProtection(), new OssOptions { DedicatedBucket = true });
+        var foreign = new ImageFingerprintModel { OssPath = "mistakes/s1/a.jpg" };
+        Assert.True(await service.ValidateAndUpdateFingerprintAsync(foreign));
+        Assert.Equal(SyntheticFingerprintReconcileOutcome.Deferred, await service.ReconcileSyntheticFingerprintAsync(foreign));
+        _mockOssService.VerifyNoOtherCalls();
+        var own = new ImageFingerprintModel { OssPath = "uploads/s1/a.jpg" };
+        await service.ValidateAndUpdateFingerprintAsync(own);
+        _mockOssService.Verify(o => o.ObjectExistsAsync("mistakes/s1/a.jpg"), Times.Never);
+        _mockOssService.Verify(o => o.ObjectExistsAsync("homework/s1/a.jpg"), Times.Never);
+    }
+
     private async Task SeedUploadAsync(ImageUploadRecordModel record, List<byte[]> images)
     {
         record.Id = Guid.NewGuid();
