@@ -141,9 +141,20 @@ function clearSecret() {
 $("close").onclick = () => { clearSecret(); $("created").close(); };
 $("created").onclose = clearSecret;
 window.addEventListener("pagehide", clearSecret);
-$("logout").onclick = async () => {
-  try { await api("/logout", "POST"); document.body.replaceChildren(element("main","已退出 Studia 管理页。")); }
-  catch (e) { $("error").textContent = e.message; }
+$("logout").onclick = () => {
+  if (!csrf) return;
+  $("logout").disabled = true;
+  clearSecret();
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/admin/keys/logout";
+  const proof = document.createElement("input");
+  proof.type = "hidden";
+  proof.name = "__RequestVerificationToken";
+  proof.value = csrf;
+  form.append(proof);
+  document.body.append(form);
+  form.submit();
 };
 async function init() {
   $("endpoint").textContent = location.origin + "/mcp";

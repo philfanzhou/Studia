@@ -113,7 +113,7 @@ docker run -d \
   --log-opt max-file="${CONTAINER_LOG_MAX_FILE:-3}" \
   -p "${Port}:5005" \
   -e TZ=Asia/Shanghai \
-  -e Admin__Oidc__Authority -e Admin__Oidc__ClientId \
+  -e Admin__Oidc__BrowserOrigin -e Admin__Oidc__Authority -e Admin__Oidc__ClientId \
   -e Admin__Oidc__ClientSecret -e Admin__Oidc__RedirectUri \
   -e CONSUL_HTTP_ADDR="${CONSUL_HTTP_ADDR}" \
   -e CONSUL_TOKEN="${CONSUL_TOKEN}" \
