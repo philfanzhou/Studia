@@ -14,6 +14,8 @@ internal static class KeyAdministration
 {
     internal const string Session = "Studia.Admin";
     internal const string Oidc = "Studia.SignaCore";
+    private const string SignedOut = "/admin/signed-out";
+    private const string LogoutReturn = "/admin/auth/oidc/logout/return";
     private const string Callback = "/admin/auth/oidc/callback";
     private sealed record ConsoleState(bool Configured);
     internal sealed record IssueRequest(string Name, string[] Protocols, Guid[] Students, int[] Subjects,
@@ -33,6 +35,23 @@ internal static class KeyAdministration
             && !string.IsNullOrWhiteSpace(client) && !string.IsNullOrWhiteSpace(secret);
         services.AddSingleton(new ConsoleState(configured));
         if (!configured) return;
+
+        // Only the two front-channel destinations may use a separate trusted origin.
+        var browserOrigin = section["BrowserOrigin"];
+        if (!string.IsNullOrEmpty(browserOrigin) &&
+            (!Uri.TryCreate(browserOrigin, UriKind.Absolute, out var origin)
+             || !string.IsNullOrEmpty(origin.UserInfo)
+             || browserOrigin != origin.GetLeftPart(UriPartial.Authority)
+             || !(origin.Scheme == "https" || (origin.Scheme == "http"
+                && redirect!.Scheme == "http" && origin.Host == redirect!.Host))))
+            throw new InvalidOperationException("Invalid OIDC browser origin.");
+
+        string BrowserEndpoint(string address)
+        {
+            if (string.IsNullOrEmpty(browserOrigin)) return address;
+            var endpoint = new Uri(address, UriKind.Absolute);
+            return browserOrigin + endpoint.PathAndQuery;
+        }
 
         var secure = redirect!.Scheme == "https" ? CookieSecurePolicy.Always : CookieSecurePolicy.None;
         services.AddAntiforgery(options =>
@@ -66,7 +85,25 @@ internal static class KeyAdministration
             o.MapInboundClaims = false;
             o.CallbackPath = Callback;
             o.RemoteSignOutPath = PathString.Empty;
-            o.SignedOutCallbackPath = PathString.Empty;
+            o.SignOutScheme = Session;
+            o.SignedOutCallbackPath = LogoutReturn;
+            o.SignedOutRedirectUri = SignedOut;
+            o.Events.OnRedirectToIdentityProviderForSignOut = ctx =>
+            {
+                ctx.ProtocolMessage.IssuerAddress = BrowserEndpoint(ctx.ProtocolMessage.IssuerAddress);
+                ctx.ProtocolMessage.PostLogoutRedirectUri = new Uri(redirect, LogoutReturn).AbsoluteUri;
+                ctx.Properties.RedirectUri = SignedOut;
+                return Task.CompletedTask;
+            };
+            o.Events.OnSignedOutCallbackRedirect = ctx =>
+            {
+                if (ctx.Properties?.RedirectUri != SignedOut)
+                {
+                    ctx.HandleResponse();
+                    ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+                }
+                return Task.CompletedTask;
+            };
             o.TokenValidationParameters.NameClaimType = "name";
             o.TokenValidationParameters.RoleClaimType = "role";
             o.TokenValidationParameters.RequireSignedTokens = true;
@@ -74,6 +111,7 @@ internal static class KeyAdministration
             o.CorrelationCookie.SecurePolicy = o.NonceCookie.SecurePolicy = secure;
             o.Events.OnRedirectToIdentityProvider = ctx =>
             {
+                ctx.ProtocolMessage.IssuerAddress = BrowserEndpoint(ctx.ProtocolMessage.IssuerAddress);
                 ctx.ProtocolMessage.RedirectUri = redirect.AbsoluteUri;
                 return Task.CompletedTask;
             };
@@ -89,6 +127,10 @@ internal static class KeyAdministration
             {
                 if (ctx.SecurityToken?.SignatureAlgorithm is null or "" or "none" || ctx.Principal?.IsInRole("admin") != true)
                     ctx.Fail("Administrator role required.");
+                else if (ctx.TokenEndpointResponse?.IdToken is { Length: > 0 } idToken)
+                    ctx.Properties!.StoreTokens([new AuthenticationToken { Name = "id_token", Value = idToken }]);
+                else
+                    ctx.Fail("Missing ID token.");
                 return Task.CompletedTask;
             };
             o.Events.OnRemoteFailure = ctx =>
@@ -118,6 +160,7 @@ internal static class KeyAdministration
                 "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
             return Results.Text(Resource("Keys.html"), "text/html; charset=utf-8");
         });
+        app.MapGet(SignedOut, () => Results.Text("已退出 Studia 管理页。"));
         var console = app.MapGroup("/admin").RequireAuthorization(Session);
         console.AddEndpointFilter(async (ctx, next) =>
         {
@@ -139,8 +182,22 @@ internal static class KeyAdministration
         }));
         admin.MapPost("/logout", async (HttpContext ctx) =>
         {
+            // Authenticate before removing the local ticket. Never restore it on provider failure.
+            var ticket = await ctx.AuthenticateAsync(Session);
             await ctx.SignOutAsync(Session);
-            return Results.NoContent();
+            if (!string.IsNullOrEmpty(ticket.Properties?.GetTokenValue("id_token")))
+            {
+                try
+                {
+                    await ctx.SignOutAsync(Oidc, new AuthenticationProperties { RedirectUri = SignedOut });
+                    return Results.Empty;
+                }
+                catch (Exception) when (!ctx.Response.HasStarted && !ctx.RequestAborted.IsCancellationRequested)
+                {
+                    ctx.Response.Headers.Remove("Location");
+                }
+            }
+            return Results.Text("已退出本地管理页，SignaCore 会话可能仍然有效。", statusCode: 200);
         });
         admin.MapGet("/students", async (StudentDbContext db, string q, int? page, CancellationToken ct) =>
         {

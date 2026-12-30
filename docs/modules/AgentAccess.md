@@ -10,6 +10,7 @@ Register a confidential SignaCore client for this Studia deployment. Use the aut
 
 | Environment variable | Example or source |
 |---|---|
+| `Admin__Oidc__BrowserOrigin` | Optional trusted browser origin, without a trailing slash. Only affects authorize and logout. HTTP requires an HTTP callback on the same host. |
 | `Admin__Oidc__Authority` | `https://identity.example.org` |
 | `Admin__Oidc__ClientId` | The Studia client registered in SignaCore |
 | `Admin__Oidc__ClientSecret` | The secret for this client |
@@ -17,7 +18,7 @@ Register a confidential SignaCore client for this Studia deployment. Use the aut
 
 Both URLs accept HTTP for trusted private networks. HTTP exposes credentials and records in transit. Use TLS at the network boundary. Only give external MCP clients a route to `/mcp`. Keep `/admin` and its subpaths on the administrator network. Never forward the entire 5005 listener to agents. Legacy internal APIs rely on trusted Portal authorization. Avoid logging Authorization headers, query strings, cookies, tool arguments or responses.
 
-Open `/admin` to sign in. Missing or invalid settings leave the console unavailable (503) without disabling existing keys or the internal APIs. The admin cookie lasts 30 minutes and is scoped to `/admin`. Signing out ends the Studia console session locally. SignaCore may still have an active session.
+Open `/admin` to sign in. Missing or invalid settings leave the console unavailable (503) without disabling existing keys or the internal APIs. The admin cookie lasts 30 minutes and is scoped to `/admin`. Register the exact post-logout URI on the same origin as the callback, with path `/admin/auth/oidc/logout/return`. Sign-out submits a CSRF-protected form, clears the local session and navigates to the provider with an ID token hint and protected state. The callback returns to a fixed signed-out page. Older tickets without an ID token and provider failures fall back to a local-only notice.
 
 1. Select **创建密钥**, name the caller, and select MCP, HTTP API, or both.
 2. Search for one or more students (up to 100) and select subjects and permissions. The same subject set applies to each selected student. Use separate keys for different combinations.

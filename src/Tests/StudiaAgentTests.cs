@@ -61,7 +61,7 @@ public sealed class StudiaAgentTests
         var metadata = new OpenIdConnectConfiguration
         {
             Issuer = "http://localhost:5002", AuthorizationEndpoint = "http://localhost:5002/authorize",
-            TokenEndpoint = "http://localhost:5002/token"
+            TokenEndpoint = "http://localhost:5002/token", EndSessionEndpoint = "http://localhost:5002/session/end"
         };
         metadata.SigningKeys.Add(key);
         await fixture.StartAsync(agents: true, admin: true, configure: services =>
@@ -92,8 +92,19 @@ public sealed class StudiaAgentTests
         Assert.Equal(HttpStatusCode.Redirect, (await Login("admin")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/admin/keys")).StatusCode);
         var csrf = (await http.GetFromJsonAsync<JsonElement>("/admin/keys/session")).GetProperty("token").GetString();
-        http.DefaultRequestHeaders.Add("X-Studia-CSRF", csrf);
-        Assert.Equal(HttpStatusCode.NoContent, (await http.PostAsync("/admin/keys/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsync("/admin/keys/logout", null)).StatusCode);
+        using var logout = await http.PostAsync("/admin/keys/logout", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = csrf! }));
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        Assert.Equal(metadata.EndSessionEndpoint, logout.Headers.Location!.GetLeftPart(UriPartial.Path));
+        var end = QueryHelpers.ParseQuery(logout.Headers.Location.Query);
+        Assert.Equal(endpoint.Token, end["id_token_hint"].ToString());
+        Assert.Equal("https://localhost/admin/auth/oidc/logout/return", end["post_logout_redirect_uri"].ToString());
+        var returned = await http.GetAsync(QueryHelpers.AddQueryString("/admin/auth/oidc/logout/return",
+            "state", end["state"].ToString()));
+        Assert.Equal(HttpStatusCode.Redirect, returned.StatusCode);
+        Assert.Equal("/admin/signed-out", returned.Headers.Location!.OriginalString);
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync("/admin/auth/oidc/logout/return?state=invalid")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/admin/keys")).StatusCode);
     }
 
