@@ -43,6 +43,7 @@ public static class DatabaseInitializer
             await context.Database.ExecuteSqlRawAsync(Migrations.AddTutoringSoftDeletion.Sql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(Migrations.AddTutoringReviewLink.Sql, cancellationToken);
             await context.Database.ExecuteSqlRawAsync(Migrations.ImageIdentity.Sql, cancellationToken);
+            await context.Database.ExecuteSqlRawAsync(Migrations.ImageOrientation.Sql, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         }
         finally

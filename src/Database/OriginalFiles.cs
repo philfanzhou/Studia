@@ -13,10 +13,16 @@ internal sealed partial class SharedOriginalStore
         long revision, byte[] bytes, CancellationToken ct)
     {
         var mime = DetectMime(bytes) ?? throw new ArgumentException("Unsupported image format.");
-        if (bytes.Length > MaxBytes) throw new ArgumentException("Image exceeds the byte limit.");
-        var (width, height, _) = GuardedImageDecoder.InspectDimensions(bytes);
+        if (bytes.Length > (Orient && revision == 1 ? InputLimit : MaxBytes)) throw new ArgumentException("Image exceeds the byte limit.");
+        int? width = null, height = null;
+        if (!Orient || revision != 1)
+        {
+            var dimensions = GuardedImageDecoder.InspectDimensions(bytes);
+            width = dimensions.Width;
+            height = dimensions.Height;
+        }
         var digest = Hash(bytes);
-        var extension = mime == "image/jpeg" ? ".jpg" : mime == "image/png" ? ".png" : ".webp";
+        var extension = mime == "image/jpeg" ? ".jpg" : "." + mime[6..];
         await using var reservation = SourceObjectLocks.FreshContext(db);
         await reservation.Database.ExecuteSqlAsync($"""
             INSERT INTO image_candidate(student_id,digest,extension) VALUES({student},{digest},{extension})
@@ -36,8 +42,11 @@ internal sealed partial class SharedOriginalStore
         }
         if (revision == 1)
             await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO image(image_id,student_id,upload_sha256,current_file_id)
-                VALUES({id},{student},{uploadHash},{fileId})
+                INSERT INTO image(image_id,student_id,upload_sha256,current_file_id,
+                    orientation_status,orientation_started,next_retry_at,orientation_operation)
+                VALUES({id},{student},{uploadHash},{fileId},CASE WHEN {Orient} THEN 'pending' END,
+                    CASE WHEN {Orient} THEN now() END,CASE WHEN {Orient} THEN now() END,
+                    CASE WHEN {Orient} THEN gen_random_uuid() END)
                 """, ct);
         await db.Database.ExecuteSqlAsync($"""
             INSERT INTO image_file(file_id,image_id,object_key,content_sha256,mime_type,byte_length,width,height)
@@ -50,7 +59,8 @@ internal sealed partial class SharedOriginalStore
                 UPDATE image_file SET retired_at=now() WHERE image_id={id} AND retired_at IS NULL AND file_id<>{fileId}
                 """, ct);
             var changed = await db.Database.ExecuteSqlAsync($"""
-                UPDATE image SET current_file_id={fileId},revision={revision}
+                UPDATE image SET current_file_id={fileId},revision={revision},
+                    orientation_attempt=NULL,orientation_status=CASE WHEN {Orient} THEN 'complete' END
                 WHERE image_id={id} AND student_id={student} AND revision={revision - 1}
                 """, ct);
             if (changed != 1) throw new OriginalConflict("revision_conflict");
