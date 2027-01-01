@@ -1,5 +1,16 @@
 # Shared originals and historical upload records
 
+### Ready images for tutoring and shared extraction
+
+Studia commits the ordered turn and its holds before waiting for the worker. A tutoring request
+loads the published bytes again for every referenced page, including retries. An uncertain decision
+is complete. Pending and failed media never reach the tutor. Waiting ends on cancellation or after
+two minutes. A failed attempt retains its references for the existing resume operation.
+
+Authorized metadata returns `orientationStatus` for the requested holder and revision. Original
+display is available during processing. Job reads return 503 until publication and 422 on invalid
+media. Older rows without orientation work remain readable. No separate orientation model runs.
+
 Emenda owns new worksheet uploads. Student stores exact original bytes by student and serves them only to the conversation or Emenda job that holds them. Attaching an original does not create or append a Student upload record, write a legacy fingerprint, or enqueue classification.
 
 ## Shared original intake

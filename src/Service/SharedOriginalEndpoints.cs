@@ -67,10 +67,10 @@ internal static class SharedOriginalEndpoints
         MapHolder(job, "emenda-job");
     }
 
-    private static IResult Descriptor(OriginalDescriptor image) => StudentHttpResponse.Ok(new
+    private static IResult Descriptor(OriginalDescriptor image, string? orientationStatus = null) => StudentHttpResponse.Ok(new
     {
         image.ImageId, image.Revision, image.UploadSha256, image.Sha256, contentSha256 = image.Sha256,
-        image.MimeType, image.ByteLength, image.Width, image.Height
+        image.MimeType, image.ByteLength, image.Width, image.Height, orientationStatus
     });
 
     private static void MapHolder(RouteGroupBuilder group, string kind)
@@ -112,13 +112,19 @@ internal static class SharedOriginalEndpoints
             SharedOriginalStore store, CancellationToken ct) =>
         {
             var image = await store.HeldAsync(studentId, kind, owner, imageId, ct);
-            return image == null ? StudentHttpResponse.NotFound("Original not found.") : Descriptor(image);
+            if (image == null) return StudentHttpResponse.NotFound("Original not found.");
+            var status = await store.ProcessingAsync(studentId,imageId,image.Revision,ct);
+            return status == null ? Results.Conflict(new { code = "revision_conflict" }) : Descriptor(image,status);
         });
         var get = group.MapGet("/{imageId:guid}", async (HttpContext http, string studentId, Guid owner, Guid imageId, SharedOriginalStore store, CancellationToken ct) =>
         {
             var image = await store.HeldAsync(studentId, kind, owner, imageId, ct);
             if (image == null) return StudentHttpResponse.NotFound("Original not found.");
             http.Response.Headers.CacheControl = "private, no-store";
+            var status = await store.ProcessingAsync(studentId,imageId,image.Revision,ct);
+            if (kind == "emenda-job" && status != "complete")
+                return Results.StatusCode(status == "failed" ? 422 : 503);
+            if (status != "complete") http.Response.Headers["X-Image-Pending"] = "1";
             if (http.Request.Query.TryGetValue("revision", out var revision) && revision.ToString() != image.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 return Results.Conflict(new { code = "revision_conflict" });
             return Results.Bytes(await store.VerifiedBytesAsync(image, ct), image.MimeType);
