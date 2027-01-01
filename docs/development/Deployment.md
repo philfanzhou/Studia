@@ -222,7 +222,7 @@ set `Oss__DownloadConcurrency` to a positive integer from 1 to 9999 before
 running `start.sh`. This sets `Oss:DownloadConcurrency`. Omit the setting
 to keep the previous unlimited behavior.
 
-The per-instance limit applies to S3 reads through the streaming reader, including homework images, downloads and the streamed copy fallback. The slot covers the stream consumer. A consumer must finish before starting another read on this instance.
+The per-instance limit applies to S3 reads through the streaming reader, including learner image downloads and the streamed copy fallback. The slot covers the stream consumer. A consumer must finish before starting another read on this instance.
 Waiting callers can cancel. Budget all replicas together. A lower limit can
 increase download latency. Compare download throughput and P95 with edit
 and CRUD P95 under concurrent load before retaining a value. To roll back,
