@@ -64,6 +64,7 @@ internal sealed class StudentPostgresFixture : IAsyncDisposable
         { Downloads.Add(key); if (BeforeDownload is not null) await BeforeDownload(key); return await Files.DownloadAsync(key); });
         Oss.Setup(oss => oss.DeleteAsync(It.IsAny<string>())).Returns(async (string key) =>
         { Deletes.Add(key); if (FailDelete) throw new IOException("Injected object delete failure."); return await Files.DeleteAsync(key); });
+        Oss.Setup(oss => oss.DeleteIfExistsAsync(It.IsAny<string>())).Returns((string key) => Oss.Object.DeleteAsync(key));
         Oss.Setup(oss => oss.ObjectExistsAsync(It.IsAny<string>())).Returns((string key) => Files.ObjectExistsAsync(key));
         Oss.Setup(oss => oss.UploadAsync(It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<string>(), OssBucket.Uploads, It.IsAny<string>()))
             .Returns(async (byte[] bytes, string file, string media, OssBucket bucket, string folder) =>

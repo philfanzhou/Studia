@@ -254,8 +254,12 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
                 try { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }
                 catch (Exception e) when (e is ArgumentException or ImageMagick.MagickException)
                 { throw new TutoringConflict("INVALID_REQUEST"); }
-                var original = await originals.HoldInTransactionAsync(student.ToString("D"), "chat", owner, bytes, ct);
-                imageId = original.ImageId;
+                try
+                {
+                    var original = await originals.HoldInTransactionAsync(student.ToString("D"), "chat", owner, bytes, ct);
+                    imageId = original.ImageId;
+                }
+                catch (OriginalConflict) { throw new TutoringConflict("DUPLICATE_UPLOAD"); }
                 attached.Add(image, imageId);
             }
             await db.Database.ExecuteSqlAsync($"""

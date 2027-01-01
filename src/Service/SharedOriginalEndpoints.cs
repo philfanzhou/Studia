@@ -67,7 +67,11 @@ internal static class SharedOriginalEndpoints
         MapHolder(job, "emenda-job");
     }
 
-    private static IResult ChatDescriptor(OriginalDescriptor image) => StudentHttpResponse.Ok(new { image.ImageId, image.Sha256, image.MimeType, image.ByteLength });
+    private static IResult Descriptor(OriginalDescriptor image) => StudentHttpResponse.Ok(new
+    {
+        image.ImageId, image.Revision, image.UploadSha256, image.Sha256, contentSha256 = image.Sha256,
+        image.MimeType, image.ByteLength, image.Width, image.Height
+    });
 
     private static void MapHolder(RouteGroupBuilder group, string kind)
     {
@@ -82,23 +86,67 @@ internal static class SharedOriginalEndpoints
                 var mime = SharedOriginalStore.DetectMime(bytes);
                 if (mime == null || mime != http.Request.ContentType || kind == "emenda-job" && mime == "image/webp") return StudentHttpResponse.BadRequest("Invalid original media type.");
                 if (kind == "chat") { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }
-                var image = await store.HoldAsync(studentId, kind, owner, bytes, ct);
-                return kind == "chat" ? ChatDescriptor(image) : StudentHttpResponse.Ok(image);
+                Guid? requestId = null;
+                if (http.Request.Headers.TryGetValue("Idempotency-Key", out var header))
+                {
+                    if (!Guid.TryParse(header.ToString(), out var id) || id == Guid.Empty)
+                        return StudentHttpResponse.BadRequest("Invalid request ID.");
+                    requestId = id;
+                }
+                return Descriptor(await store.HoldAsync(studentId, kind, owner, bytes, ct, requestId));
             }
+            catch (OriginalConflict e) { return Results.Conflict(new { code = e.Message }); }
             catch (Exception e) when (e is ArgumentException or ImageMagick.MagickException) { return StudentHttpResponse.BadRequest("Invalid original image."); }
+        });
+        if (kind == "chat")
+        {
+            group.MapPut("/{imageId:guid}/emenda-jobs/{jobId:guid}", async (string studentId, Guid owner,
+                Guid imageId, Guid jobId, SharedOriginalStore store, IConfiguration config, CancellationToken ct) =>
+            {
+                if (!Enabled(config, studentId)) return StudentHttpResponse.NotFound("Original intake unavailable.");
+                var image = await store.LinkAsync(studentId, owner, jobId, imageId, ct);
+                return image == null ? StudentHttpResponse.NotFound("Original not found.") : Descriptor(image);
+            });
+        }
+        var metadata = group.MapGet("/{imageId:guid}/metadata", async (string studentId, Guid owner, Guid imageId,
+            SharedOriginalStore store, CancellationToken ct) =>
+        {
+            var image = await store.HeldAsync(studentId, kind, owner, imageId, ct);
+            return image == null ? StudentHttpResponse.NotFound("Original not found.") : Descriptor(image);
         });
         var get = group.MapGet("/{imageId:guid}", async (HttpContext http, string studentId, Guid owner, Guid imageId, SharedOriginalStore store, CancellationToken ct) =>
         {
             var image = await store.HeldAsync(studentId, kind, owner, imageId, ct);
             if (image == null) return StudentHttpResponse.NotFound("Original not found.");
             http.Response.Headers.CacheControl = "private, no-store";
+            if (http.Request.Query.TryGetValue("revision", out var revision) && revision.ToString() != image.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                return Results.Conflict(new { code = "revision_conflict" });
             return Results.Bytes(await store.VerifiedBytesAsync(image, ct), image.MimeType);
         });
         if (kind == "emenda-job")
         {
+            var replace = group.MapPut("/{imageId:guid}/content", async (HttpContext http, string studentId, Guid owner,
+                Guid imageId, long expectedRevision, SharedOriginalStore store, CancellationToken ct) =>
+            {
+                if (expectedRevision <= 0) return StudentHttpResponse.BadRequest("Missing expected revision.");
+                try
+                {
+                    var bytes = await SharedOriginalStore.ReadBoundedAsync(http.Request.Body, SharedOriginalStore.MaxBytes, ct, http.Request.ContentLength);
+                    var mime = SharedOriginalStore.DetectMime(bytes);
+                    if (mime is not ("image/jpeg" or "image/png") || mime != http.Request.ContentType)
+                        return StudentHttpResponse.BadRequest("Invalid original media type.");
+                    GuardedImageDecoder.InspectDimensions(bytes);
+                    using var decoded = GuardedImageDecoder.Load(bytes);
+                    var updated = await store.ReplaceAsync(studentId, kind, owner, imageId, expectedRevision, bytes, ct);
+                    return updated == null ? StudentHttpResponse.NotFound("Original not found.") : Descriptor(updated);
+                }
+                catch (OriginalConflict e) { return Results.Conflict(new { code = e.Message }); }
+                catch (Exception e) when (e is ArgumentException or ImageMagick.MagickException)
+                { return StudentHttpResponse.BadRequest("Invalid original image."); }
+            });
             var release = group.MapDelete("/{imageId:guid}", async (string studentId, Guid owner, Guid imageId, SharedOriginalStore store, CancellationToken ct) =>
             { await store.ReleaseAsync(studentId, kind, owner, imageId, ct); return StudentHttpResponse.Ok(); });
-            foreach (var endpoint in new[] { post, get, release }) endpoint.RequireAuthorization(MistakeIntegrationAuthorization.OriginalsHoldPolicy);
+            foreach (var endpoint in new[] { post, get, metadata, replace, release }) endpoint.RequireAuthorization(MistakeIntegrationAuthorization.OriginalsHoldPolicy);
         }
     }
 }

@@ -117,7 +117,7 @@ public sealed partial class TutoringTests
     }
 
     [Fact]
-    public async Task RetryAndOtherConversationsReuseTheStudentsExistingOriginal()
+    public async Task RetryReusesTheOriginalButIndependentUploadsConflict()
     {
         await using var fixture = await StudentPostgresFixture.CreateAsync();
         var (student, http) = await Setup(fixture);
@@ -126,8 +126,9 @@ public sealed partial class TutoringTests
         var originals = new SharedOriginalStore(db, fixture.Oss.Object);
         var job = Guid.NewGuid();
         var bytes = SharedOriginalHttpTests.Png;
-        var existing = await originals.HoldAsync(student.ToString("D"), "emenda-job", job, bytes, default);
         var first = await StartPhoto(http, path, bytes);
+        var existing = await originals.LinkAsync(student.ToString("D"), first.ConversationId, job,
+            await fixture.ScalarAsync<Guid>("SELECT image_id FROM tutoring_image"), default) ?? throw new InvalidOperationException();
         (await Save(http, path, first.Id, "failed", "partial")).EnsureSuccessStatusCode();
         await originals.ReleaseAsync(student.ToString("D"), "emenda-job", job, existing.ImageId, default);
         using var retry = await http.PostAsJsonAsync($"{path}/executions/{first.Id}/resume", new { });
@@ -135,12 +136,11 @@ public sealed partial class TutoringTests
         Assert.Equal(first.ConversationId, run.ConversationId);
         Assert.Equal(Assert.Single(first.Messages), Assert.Single(run.Messages));
         (await Save(http, path, run.Id)).EnsureSuccessStatusCode();
-        var second = await StartPhoto(http, path, bytes);
-        Assert.NotEqual(first.ConversationId, second.ConversationId);
-        Assert.Equal(3L, await fixture.ScalarAsync<long>("SELECT count(*) FROM tutoring_image"));
+        Assert.Equal(HttpStatusCode.Conflict, (await http.PostAsJsonAsync(path + "/chat", Picture(bytes))).StatusCode);
+        Assert.Equal(2L, await fixture.ScalarAsync<long>("SELECT count(*) FROM tutoring_image"));
         Assert.Equal(existing.ImageId, await fixture.ScalarAsync<Guid>("SELECT image_id FROM tutoring_image LIMIT 1"));
         Assert.Equal(1L, await fixture.ScalarAsync<long>("SELECT count(*) FROM shared_original"));
-        Assert.Equal(2L, await fixture.ScalarAsync<long>("SELECT count(*) FROM original_hold WHERE kind='chat'"));
+        Assert.Equal(1L, await fixture.ScalarAsync<long>("SELECT count(*) FROM original_hold WHERE kind='chat'"));
         Assert.Single(fixture.Oss.Invocations.Where(i => i.Method.Name == "UploadAsync"));
 
         var other = new StudentProfileEntity { Name = "other", Grade = 7 };
@@ -175,7 +175,7 @@ public sealed partial class TutoringTests
         Assert.StartsWith("uploads/originals/", key);
         await fixture.Files.WriteAsync(key, new byte[png.Length]);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.GetAsync($"{path}/conversations/{run.ConversationId}")).StatusCode);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await http.PostAsJsonAsync(path + "/chat", Picture(png))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await http.PostAsJsonAsync(path + "/chat", Picture(png))).StatusCode);
         Assert.Equal(1L, await fixture.ScalarAsync<long>("SELECT count(*) FROM tutoring_execution"));
         Assert.Equal(1L, await fixture.ScalarAsync<long>("SELECT count(*) FROM original_hold"));
         Assert.Single(fixture.Oss.Invocations.Where(i => i.Method.Name == "UploadAsync"));
