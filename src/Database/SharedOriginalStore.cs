@@ -137,6 +137,12 @@ internal sealed partial class SharedOriginalStore(StudentDbContext db, IOssServi
           WHERE o.student_id={student} AND h.kind={kind} AND h.owner_id={owner} AND o.image_id={id}
         """).SingleOrDefaultAsync(ct);
 
+    internal Task<string?> ProcessingAsync(string student, Guid image, long revision, CancellationToken ct) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT coalesce(orientation_status,'complete') AS "Value" FROM image
+            WHERE student_id={student} AND image_id={image} AND revision={revision}
+            """).SingleOrDefaultAsync(ct);
+
     internal async Task<byte[]> VerifiedBytesAsync(OriginalDescriptor image, CancellationToken ct)
     {
         byte[]? bytes = null;

@@ -124,7 +124,7 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
         {
             var inputs = JsonSerializer.Deserialize<TutorMessage[]>(row.Inputs, JsonSerializerOptions.Web)!;
             if (row.Photos.Count != inputs.Count(q => q.Image != null)
-                || row.Photos.Any(p => p.Key >= inputs.Length || !p.Value.StartsWith($"data:{inputs[p.Key].Image};base64,", StringComparison.Ordinal)))
+                || row.Photos.Any(p => p.Key >= inputs.Length || inputs[p.Key].Image == null))
                 throw new IOException("Inconsistent tutoring image reference.");
         }
         return rows;
@@ -237,7 +237,50 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
             await AttachPhotosAsync(student, owner, id, questions, ct);
         }
         await tx.CommitAsync(ct);
+        if (messages.Any(m => m.Image != null))
+        {
+            // Release the admission transaction first. The worker must see every new hold.
+            try
+            {
+                await WaitForPagesAsync(student,owner,id,ct);
+                var current = (await AttemptsAsync(student,owner,id,false,ct)).SingleOrDefault();
+                if (current?.Status != "running") throw new TutoringConflict("EXECUTION_STATE_CHANGED");
+                messages = History(await AttemptsAsync(student,owner,null,true,ct));
+                messages.AddRange(current.Questions());
+                if (messages.Sum(m => (long)(m.Image?.Length ?? 0)) > 128 * 1024 * 1024)
+                    throw new TutoringConflict("PAYLOAD_TOO_LARGE");
+            }
+            catch (Exception error)
+            {
+                await SaveAsync(student,id,"","failed",error is TutoringConflict conflict
+                    ? conflict.Message : "IMAGE_UNAVAILABLE",CancellationToken.None);
+                throw;
+            }
+        }
         return new(id, owner, messages, reviewOf);
+    }
+
+    internal async Task WaitForPagesAsync(Guid student, Guid conversation, Guid execution, CancellationToken ct)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            var pending = await db.Database.SqlQuery<string>($"""
+                SELECT coalesce(i.orientation_status,'complete') AS "Value"
+                FROM tutoring_visible_execution e JOIN tutoring_image t
+                    ON e.student_id=t.student_id AND e.id=t.execution_id
+                JOIN image i ON i.image_id=t.image_id
+                WHERE e.student_id={student} AND e.conversation_id={conversation}
+                    AND (e.id={execution} OR e.status='completed')
+                    AND i.orientation_status IS NOT NULL AND i.orientation_status<>'complete'
+                """).ToListAsync(ct);
+            if (pending.Count == 0) return;
+            if (pending.Contains("failed")) throw new TutoringConflict("INVALID_REQUEST");
+            if (started.Elapsed >= TimeSpan.FromMinutes(2)) throw new TutoringConflict("IMAGE_PENDING");
+            if ((await ProgressAsync(student,execution,ct))?.Status != "running")
+                throw new TutoringConflict("EXECUTION_STATE_CHANGED");
+            await Task.Delay(300,ct);
+        }
     }
 
     private async Task AttachPhotosAsync(Guid student, Guid owner, Guid id, TutorMessage[] questions, CancellationToken ct)
