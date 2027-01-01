@@ -78,14 +78,14 @@ internal static class SharedOriginalEndpoints
         var post = group.MapPost("", async (HttpContext http, string studentId, Guid owner, SharedOriginalStore store, IConfiguration config, CancellationToken ct) =>
         {
             if (owner == Guid.Empty || !Enabled(config, studentId)) return StudentHttpResponse.NotFound("Original intake unavailable.");
-            var limit = kind == "chat" ? GuardedImageDecoder.MaxQuestionBytes : SharedOriginalStore.MaxBytes;
+            var limit = store.Orient ? SharedOriginalStore.InputLimit : kind == "chat" ? GuardedImageDecoder.MaxQuestionBytes : SharedOriginalStore.MaxBytes;
             if (http.Request.ContentLength > limit) return Results.StatusCode(413);
             try
             {
                 var bytes = await SharedOriginalStore.ReadBoundedAsync(http.Request.Body, limit, ct, http.Request.ContentLength);
                 var mime = SharedOriginalStore.DetectMime(bytes);
-                if (mime == null || mime != http.Request.ContentType || kind == "emenda-job" && mime == "image/webp") return StudentHttpResponse.BadRequest("Invalid original media type.");
-                if (kind == "chat") { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }
+                if (mime == null || mime != http.Request.ContentType || !store.Orient && (mime is "image/bmp" or "image/avif" or "image/heic" or "image/heif" || kind == "emenda-job" && mime == "image/webp")) return StudentHttpResponse.BadRequest("Invalid original media type.");
+                if (!store.Orient && kind == "chat") { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }
                 Guid? requestId = null;
                 if (http.Request.Headers.TryGetValue("Idempotency-Key", out var header))
                 {
@@ -97,7 +97,7 @@ internal static class SharedOriginalEndpoints
             }
             catch (OriginalConflict e) { return Results.Conflict(new { code = e.Message }); }
             catch (Exception e) when (e is ArgumentException or ImageMagick.MagickException) { return StudentHttpResponse.BadRequest("Invalid original image."); }
-        });
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(SharedOriginalStore.InputLimit));
         if (kind == "chat")
         {
             group.MapPut("/{imageId:guid}/emenda-jobs/{jobId:guid}", async (string studentId, Guid owner,

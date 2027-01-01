@@ -251,7 +251,7 @@ internal sealed partial class TutoringStore(StudentDbContext db, SharedOriginalS
                 var bytes = Convert.FromBase64String(image[(image.IndexOf(',') + 1)..]);
                 if (SharedOriginalStore.DetectMime(bytes) != image[5..image.IndexOf(';')])
                     throw new TutoringConflict("INVALID_REQUEST");
-                try { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); }
+                try { if (!originals.Orient) { using var decoded = GuardedImageDecoder.LoadQuestion(bytes); } }
                 catch (Exception e) when (e is ArgumentException or ImageMagick.MagickException)
                 { throw new TutoringConflict("INVALID_REQUEST"); }
                 try

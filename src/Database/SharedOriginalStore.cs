@@ -7,8 +7,10 @@ namespace Ruoyu.Study.Student.Database;
 internal sealed record OriginalDescriptor(Guid ImageId, string Sha256, string ObjectKey, string MimeType, int ByteLength,
     string UploadSha256, long Revision, int? Width, int? Height);
 
-internal sealed partial class SharedOriginalStore(StudentDbContext db, IOssService oss)
+internal sealed partial class SharedOriginalStore(StudentDbContext db, IOssService oss, Microsoft.Extensions.Configuration.IConfiguration? config = null)
 {
+    internal bool Orient => string.Equals(config?["Orientation:Enabled"], "true", StringComparison.OrdinalIgnoreCase);
+    internal const int InputLimit = 30 * 1024 * 1024;
     internal const int MaxBytes = 15 * 1024 * 1024;
 
     /// <summary>The size of the block read from the source stream while an original is buffered.</summary>
@@ -26,7 +28,20 @@ internal sealed partial class SharedOriginalStore(StudentDbContext db, IOssServi
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     internal static string? DetectMime(byte[] bytes) => bytes.AsSpan().StartsWith(new byte[]{137,80,78,71,13,10,26,10}) ? "image/png" :
-        bytes.AsSpan().StartsWith(new byte[]{255,216,255}) ? "image/jpeg" : bytes.Length >= WebpHeaderBytes && bytes.AsSpan(0,FormTypeLength).SequenceEqual("RIFF"u8) && bytes.AsSpan(WebpFormTypeOffset,FormTypeLength).SequenceEqual("WEBP"u8) ? "image/webp" : null;
+        bytes.AsSpan().StartsWith(new byte[]{255,216,255}) ? "image/jpeg" : bytes.Length >= WebpHeaderBytes && bytes.AsSpan(0,FormTypeLength).SequenceEqual("RIFF"u8) && bytes.AsSpan(WebpFormTypeOffset,FormTypeLength).SequenceEqual("WEBP"u8) ? "image/webp" :
+        bytes.AsSpan().StartsWith("BM"u8) ? "image/bmp" : DetectContainer(bytes);
+
+    private static string? DetectContainer(byte[] bytes)
+    {
+        if (bytes.Length < 16 || !bytes.AsSpan(4,4).SequenceEqual("ftyp"u8)) return null;
+        return System.Text.Encoding.ASCII.GetString(bytes,8,4) switch
+        {
+            "heic" or "heix" => "image/heic",
+            "mif1" => "image/heif",
+            "avif" => "image/avif",
+            _ => null
+        };
+    }
 
     internal static async Task<byte[]> ReadBoundedAsync(Stream stream, int limit, CancellationToken ct, long? length = null)
     {
@@ -127,7 +142,7 @@ internal sealed partial class SharedOriginalStore(StudentDbContext db, IOssServi
         byte[]? bytes = null;
         await oss.ReadObjectAsync(image.ObjectKey, async (stream, token) =>
         {
-            bytes = await ReadBoundedAsync(stream, MaxBytes, token, image.ByteLength);
+            bytes = await ReadBoundedAsync(stream, InputLimit, token, image.ByteLength);
         }, ct);
         if (bytes == null || bytes.Length != image.ByteLength || Hash(bytes) != image.Sha256) throw new IOException("Original content mismatch.");
         return bytes;

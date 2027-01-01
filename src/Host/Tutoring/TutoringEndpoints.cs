@@ -136,16 +136,17 @@ internal static class TutoringEndpoints
             messages = Transcript(completed), execution = Project(current) });
     }
 
-    private static bool Valid(TutorMessage? message)
+    private static bool Valid(TutorMessage? message, bool normalize)
     {
         if (message is not { Role: "user", Content: not null } || message.Content.Contains('\0')
             || message.Content.EnumerateRunes().Count() > 2000) return false;
         if (message.Image is not string image) return !string.IsNullOrWhiteSpace(message.Content);
-        if (image.Length > 13981039 || !(image.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal)
+        if (image.Length > (normalize ? 41943070 : 13981039) || !(image.StartsWith("data:image/jpeg;base64,", StringComparison.Ordinal)
             || image.StartsWith("data:image/png;base64,", StringComparison.Ordinal)
-            || image.StartsWith("data:image/webp;base64,", StringComparison.Ordinal))) return false;
+            || image.StartsWith("data:image/webp;base64,", StringComparison.Ordinal)
+            || normalize && new[] {"heic","heif","avif","bmp"}.Any(x => image.StartsWith($"data:image/{x};base64,", StringComparison.Ordinal)))) return false;
         var data = image.AsSpan(image.IndexOf(',') + 1);
-        return System.Buffers.Text.Base64.IsValid(data, out var bytes) && bytes is > 0 and <= 10 * 1024 * 1024;
+        return System.Buffers.Text.Base64.IsValid(data, out var bytes) && bytes > 0 && bytes <= (normalize ? 30 : 10) * 1024 * 1024;
     }
 
     private static async Task<IResult> Start(Guid student, Guid? retry, HttpContext http, TutoringStore store)
@@ -168,7 +169,7 @@ internal static class TutoringEndpoints
                 // A review records no question of its own.
                 if (body.ConversationId is null || body.Messages is not null) return Error(400, "INVALID_REQUEST");
             }
-            else if (body?.Messages is not { Length: >= 1 and <= 9 } batch || batch.Any(q => !Valid(q)))
+            else if (body?.Messages is not { Length: >= 1 and <= 9 } batch || batch.Any(q => !Valid(q, http.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("Orientation:Enabled"))))
                 return Error(400, "INVALID_REQUEST");
             else questions = batch;
             reviewOf = body.ReviewOf;

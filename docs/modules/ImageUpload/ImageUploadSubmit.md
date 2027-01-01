@@ -4,6 +4,12 @@ Emenda owns new worksheet uploads. Student stores exact original bytes by studen
 
 ## Shared original intake
 
+With [owner-published orientation](../../development/Deployment.md#owner-published-orientation)
+enabled, both routes accept up to 30 MiB of JPEG, PNG, WebP, BMP, HEIC, HEIF
+or AVIF. StructaDoc validates one frame, at most 16384 per side and 52 million
+pixels. The current file may change asynchronously while the admission digest
+stays fixed. The limits below apply with orientation disabled.
+
 [Studia tutoring](../Tutoring.md#photo-storage) registers chat holds internally during admission for all authorized students. It uses the same store and requires no enrollment.
 
 For the external attachment routes below, `SharedOriginals:EnabledStudents:<index>` lists the allowed student IDs. The default list is empty. Keep the Portal cohort in sync. Removing a student from the cohort stops new attachments, not reads of existing holds. See [ADR-0036](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0036-shared-student-originals.md).

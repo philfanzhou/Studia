@@ -64,6 +64,7 @@ public sealed class MigrationDiscoveryPostgresTests
         "20261226010000_AddTutoringSoftDeletion",
         "20261228000000_AddTutoringReviewLink",
         "20270101010000_ImageIdentity",
+        "20270102010000_ImageOrientation",
     };
 
     [Fact]
