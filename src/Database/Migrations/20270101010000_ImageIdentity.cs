@@ -29,6 +29,7 @@ public sealed class ImageIdentity : Migration
             UNIQUE(image_id,file_id),
             CHECK((variant='full')=(source_file_id IS NULL)),
             FOREIGN KEY(image_id,source_file_id) REFERENCES image_file(image_id,file_id));
+          CREATE INDEX image_retired ON image_file(retired_at) WHERE retired_at IS NOT NULL;
           CREATE UNIQUE INDEX image_variant_once ON image_file(source_file_id,variant) WHERE retired_at IS NULL;
           INSERT INTO image_file(file_id,image_id,object_key,content_sha256,mime_type,byte_length)
             SELECT current_file_id,image_id,object_key,upload_sha256,mime_type,byte_length FROM image;

@@ -15,6 +15,23 @@ using Ruoyu.Study.Student.Host.Services;
 using Ruoyu.Study.Student.Host.Services.ImageUpload;
 using Ruoyu.Study.Student.Service;
 
+// Offline cutover. Never start listeners or workers, and never take a fallback connection.
+if (args.Any(a => a.StartsWith("--upgrade-images", StringComparison.OrdinalIgnoreCase)))
+{
+    if (args is not ["--upgrade-images", var expected] || string.IsNullOrWhiteSpace(expected))
+        throw new ArgumentException("Usage: --upgrade-images DATABASE");
+    var connection = Environment.GetEnvironmentVariable("ConnectionStrings__StudentDb")
+        ?? throw new InvalidOperationException("Supply the explicit offline database connection.");
+    await using var offline = new StudentDbContext(new DbContextOptionsBuilder<StudentDbContext>()
+        .UseNpgsql(connection).Options);
+    if (await offline.Database.SqlQueryRaw<string>("""SELECT current_database() AS "Value" """).SingleAsync() != expected)
+        throw new InvalidOperationException("Unexpected migration database.");
+    if (!await offline.Database.SqlQueryRaw<bool>("""SELECT to_regclass('public.shared_original') IS NOT NULL AS "Value" """).SingleAsync())
+        throw new InvalidOperationException("Upgrade requires an existing original catalog.");
+    await DatabaseInitializer.InitializeAsync(offline, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddRuoyuConsulConfiguration(builder.Configuration);
