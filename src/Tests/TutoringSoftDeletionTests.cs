@@ -140,14 +140,14 @@ public sealed partial class TutoringTests
         SharedOriginalHttpTests.Png.CopyTo(bytes, 0);
         var run = await StartPhoto(portal, path, bytes);
         (await Save(portal, path, run.Id)).EnsureSuccessStatusCode();
-        var other = await StartPhoto(portal, path, bytes);
+        var other = await StartPhoto(portal, path, [..bytes, 1]);
         (await Save(portal, path, other.Id)).EnsureSuccessStatusCode();
         var detail = $"{path}/conversations/{run.ConversationId}";
         var item = $"/admin/students/{student}/tutoring/conversations/{run.ConversationId}";
         using var admin = ConsoleClient(fixture, Guid.NewGuid());
         await AddCsrfAsync(admin);
         await using var db = fixture.Context();
-        var image = await fixture.ScalarAsync<Guid>("SELECT image_id FROM shared_original");
+        var image = await fixture.ScalarAsync<Guid>("SELECT image_id FROM shared_original WHERE byte_length=60000");
         var legacy = $"/api/students/{student}/conversations/{run.ConversationId}/originals/{image}";
         using var holder = new HttpClient(fixture.CreateTrustedHandler()) { BaseAddress = portal.BaseAddress };
         holder.DefaultRequestHeaders.Authorization = new("Bearer", fixture.Name);

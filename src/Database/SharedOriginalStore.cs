@@ -1,13 +1,13 @@
 using System.Security.Cryptography;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Ruoyu.Study.Common.Oss;
 
 namespace Ruoyu.Study.Student.Database;
 
-internal sealed record OriginalDescriptor(Guid ImageId, string Sha256, string ObjectKey, string MimeType, int ByteLength);
+internal sealed record OriginalDescriptor(Guid ImageId, string Sha256, string ObjectKey, string MimeType, int ByteLength,
+    string UploadSha256, long Revision, int? Width, int? Height);
 
-internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
+internal sealed partial class SharedOriginalStore(StudentDbContext db, IOssService oss)
 {
     internal const int MaxBytes = 15 * 1024 * 1024;
 
@@ -53,31 +53,6 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
 
     private Task LockStudentAsync(string student, CancellationToken ct) => SourceObjectLocks.AcquireAsync(db, ["shared-original/student/" + student], ct);
 
-    // Callers own the transaction and student lock. An interrupted put may leave a verified reusable object,
-    // but never a ready database row pointing at an unverified object. A transport error is not a missing key.
-    private async Task<OriginalDescriptor> RegisterLockedAsync(string student, byte[] bytes, CancellationToken ct)
-    {
-        var mime = DetectMime(bytes) ?? throw new ArgumentException("Unsupported image format.");
-        if (bytes.Length > MaxBytes) throw new ArgumentException("Image exceeds the byte limit.");
-        var sha = Hash(bytes);
-        var folder = "originals/" + Hash(Encoding.UTF8.GetBytes(student));
-        var file = sha + (mime == "image/jpeg" ? ".jpg" : mime == "image/png" ? ".png" : ".webp");
-        var key = "uploads/" + folder + "/" + file;
-        var registered = await db.Database.SqlQuery<bool>($"SELECT EXISTS(SELECT 1 FROM shared_original WHERE object_key={key}) AS \"Value\"").SingleAsync(ct);
-        try { await VerifyAsync(key, bytes, ct); }
-        catch (Exception e) when (!registered && e is (FileNotFoundException or Minio.Exceptions.ObjectNotFoundException or Minio.Exceptions.BucketNotFoundException))
-        {
-            if (await oss.UploadAsync(bytes, file, mime, OssBucket.Uploads, folder) != key) throw new IOException("Unexpected original storage key.");
-            await VerifyAsync(key, bytes, ct);
-        }
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO shared_original(student_id,sha256,object_key,mime_type,byte_length) VALUES({student},{sha},{key},{mime},{bytes.Length})
-            ON CONFLICT(student_id,sha256) DO NOTHING
-            """,ct);
-        var id = await db.Database.SqlQuery<Guid>($"SELECT image_id AS \"Value\" FROM shared_original WHERE student_id={student} AND sha256={sha} AND object_key={key} AND byte_length={bytes.Length} AND mime_type={mime}").SingleAsync(ct);
-        return new(id, sha, key, mime, bytes.Length);
-    }
-
     private async Task VerifyAsync(string key, byte[] expected, CancellationToken ct)
     {
         await oss.ReadObjectAsync(key, async (stream, token) =>
@@ -95,26 +70,54 @@ internal sealed class SharedOriginalStore(StudentDbContext db, IOssService oss)
         }, ct);
     }
 
-    internal async Task<OriginalDescriptor> HoldAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct)
+    internal async Task<OriginalDescriptor> HoldAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct, Guid? requestId = null)
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        var image = await HoldInTransactionAsync(student, kind, owner, bytes, ct);
+        var image = await HoldInTransactionAsync(student, kind, owner, bytes, ct, requestId);
         await tx.CommitAsync(ct);
         return image;
     }
 
     // The tutoring admission owns this transaction, including the execution and all image positions.
-    internal async Task<OriginalDescriptor> HoldInTransactionAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct)
+    internal async Task<OriginalDescriptor> HoldInTransactionAsync(string student, string kind, Guid owner, byte[] bytes, CancellationToken ct, Guid? requestId = null)
     {
         if (db.Database.CurrentTransaction == null) throw new InvalidOperationException("An original hold requires a transaction.");
         await LockStudentAsync(student, ct);
-        var image = await RegisterLockedAsync(student, bytes, ct);
-        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO original_hold VALUES ({image.ImageId},{kind},{owner}) ON CONFLICT DO NOTHING", ct);
+        var digest = Hash(bytes);
+        if (requestId is Guid request)
+        {
+            var receipt = await db.Database.SqlQuery<Guid>($"""
+                SELECT image_id AS "Value" FROM image_request WHERE student_id={student} AND request_id={request}
+                """).ToListAsync(ct);
+            if (receipt.Count != 0)
+            {
+                var exact = await db.Database.SqlQuery<bool>($"""
+                    SELECT EXISTS(SELECT FROM image_request WHERE student_id={student} AND request_id={request}
+                        AND kind={kind} AND owner_id={owner}) AS "Value"
+                    """).SingleAsync(ct);
+                var held = exact ? await HeldAsync(student, kind, owner, receipt.Single(), ct) : null;
+                if (held?.UploadSha256 != digest) throw new OriginalConflict("request_conflict");
+                return held;
+            }
+        }
+        if (await db.Database.SqlQuery<bool>($"""
+            SELECT EXISTS(SELECT FROM image WHERE student_id={student} AND upload_sha256={digest}) AS "Value"
+            """).SingleAsync(ct)) throw new OriginalConflict("duplicate_upload");
+        var image = await WriteFileAsync(student, Guid.NewGuid(), digest, 1, bytes, ct);
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO original_hold(image_id,kind,owner_id) VALUES ({image.ImageId},{kind},{owner})
+            """, ct);
+        if (requestId.HasValue)
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO image_request(student_id,request_id,kind,owner_id,image_id)
+                VALUES ({student},{requestId.Value},{kind},{owner},{image.ImageId})
+                """, ct);
         return image;
     }
 
     internal Task<OriginalDescriptor?> HeldAsync(string student, string kind, Guid owner, Guid id, CancellationToken ct) => db.Database.SqlQuery<OriginalDescriptor>($"""
-        SELECT o.image_id AS "ImageId", o.sha256 AS "Sha256", o.object_key AS "ObjectKey", o.mime_type AS "MimeType", o.byte_length AS "ByteLength"
+        SELECT o.image_id AS "ImageId", o.sha256 AS "Sha256", o.object_key AS "ObjectKey", o.mime_type AS "MimeType", o.byte_length AS "ByteLength",
+               o.upload_sha256 AS "UploadSha256",o.revision AS "Revision",o.width AS "Width",o.height AS "Height"
           FROM shared_original o JOIN original_hold h ON h.image_id=o.image_id
           WHERE o.student_id={student} AND h.kind={kind} AND h.owner_id={owner} AND o.image_id={id}
         """).SingleOrDefaultAsync(ct);

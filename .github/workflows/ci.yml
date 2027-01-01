@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_call:
   workflow_dispatch:
+    inputs:
+      publish_candidate:
+        description: Publish this branch's tested linux/amd64 build under its commit SHA
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -74,6 +79,9 @@ jobs:
         run: python3 -m unittest discover -s tests/deployment -p 'test_*.py'
 
   container-build:
+    permissions:
+      contents: read
+      packages: write
     name: Container image build
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -102,3 +110,17 @@ jobs:
           # Release publishing writes this registry cache. Actions caches are scoped to one ref,
           # so the previous scope could never be restored here.
           cache-from: type=registry,ref=ghcr.io/philfanzhou/studia:buildcache
+
+      - name: Authenticate for an explicitly requested candidate
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_candidate && github.ref_type == 'branch'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish candidate by commit without touching release tags
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_candidate && github.ref_type == 'branch'
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:pr-${GITHUB_SHA}"
+          docker tag studia:ci "$image"
+          docker push "$image"

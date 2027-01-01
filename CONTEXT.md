@@ -43,7 +43,7 @@ A batch of learning images saved by the legacy student upload flow. Student owns
 _Avoid_: Mistake Item、Homework、Document File
 
 **Shared Original**:
-Exact image bytes registered for one Student, identified by a stable image ID and a server-computed SHA-256. A conversation and an Emenda job can independently hold the same original. Neither attachment creates or appends an Upload Record; historical records retain their existing paths.
+A stable student-scoped image identity. The immutable input SHA-256 controls duplicate admission. A revision and content SHA-256 identify the current bytes. A conversation and an Emenda job can independently hold the same original. Neither attachment creates or appends an Upload Record; historical records retain their existing paths.
 _Avoid_: Upload Record, public URL, access token
 
 **Exam Archive**:

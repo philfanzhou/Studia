@@ -90,6 +90,7 @@ builder.Services.AddScoped<StudentUserMappingDomainService>();
 builder.Services.AddScoped<StudentOpenSubjectDomainService>();
 builder.Services.AddScoped<ImageUploadDomainService>();
 builder.Services.AddSharedOriginals();
+builder.Services.AddHostedService<Ruoyu.Study.Student.Host.Services.OriginalCleanupWorker>();
 builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddLexarborClients(builder.Configuration);
