@@ -22,14 +22,10 @@ Free review requests each new question like a daily review: review mode for a ca
 
 ## 实现与数据依赖
 
-`VocabularyLearningService` 共用复习签发链，以最新题目完整三键定位跨书内容；`MemoryCardRepository.GetDuePageAsync` 按dueAt、wordKey、meaningKey的同一数据库顺序每批100张游标读取，两列键不拼接。latest按issuedAt、id倒序精确匹配student与词/词义；空定位跳过。无unitId与sameEntryKind=true保持原复习规则；题型按上述资格规则自动选择。
-
-自由题关联与CHECK见 [vocab_issued_question](../../database/tables/vocab_issued_question.md)；判分事务见 [vocab_attempt](../../database/tables/vocab_attempt.md)。自由题作答在整个PlanDay调用链前返回，不查询、生成或更新任何计划日，不改变旧/新计划进度或打卡。真实Attempt/日志被现有 [ErrorProne](./ErrorProne.md) 统计自然读取，NULL plan不是未知日志，缺日志仍不能推算。
+[学习网关](../../../src/Service/LearningGateway.cs)向 Lexarbor 转发到期复习查询、取下一题及作答请求。复习历史、记忆调度和判分归 [Lexarbor](./README.md) 管理。旧版 Student 使用的空计划关联与检查约束见[历史题目表](../../database/tables/vocab_issued_question.md)。
 
 ## 验证与启用
 
-真实动态Kestrel Student + 受控Lexarbor HTTP + 自有PG15场景在 `Tests/VocabularyFreeReviewPostgresTests.cs`；迁移/CHECK/FK/级联/无NULL Down与NULL拒绝在 `Tests/VocabularyFreeReviewMigrationPostgresTests.cs`。连接变量沿用 `STUDENT_SCAN_TEST_CONNECTION`。隔离fixture验证不代替已部署完整端到端演示。
+按[学习服务接入说明](../../development/Deployment.md#lexarbor-business-api-keys)核对学习权限和目标存储。先检查[网关转发与存储绑定](../../../src/Tests/LearningGatewayPostgresTests.cs)，再用无进行中计划的学生验证无到期卡和有到期卡两条路径，作答后重新查询复习记录。
 
-这两个新增PG/HTTP测试类使用现有xUnit的非并行collection，避免其服务与迁移负载影响同进程原500ms性能检查。完整Student仍运行默认 `dotnet test` 配置；不修改旧测试调度、性能数据或阈值，测试方法内的显式并发保持。
-
-[部署/回退](../../development/Deployment.md#自由复习升级与回退)须先完成全部Student实例升级，再启用Portal消费。内部新增接口本身不代表用户页面已启用。
+旧版 Student 的全实例升级顺序和降级限制见[迁出前的自由复习部署说明](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#自由复习升级与回退)。

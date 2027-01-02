@@ -123,9 +123,11 @@ receipt与精确消费最终元组同tx、deferred guards拒绝部分COMMIT；�
 
 ## 自由复习迁移与回退
 
+> 本节及下文填字母、持续计划、每日两组任务的升级和回退条件适用于迁出前的 Student 词汇表。历史步骤固定到平台提交 `7ae1659d`。旧库交接与退役见[迁移指南](../development/LearningHandoff.md)，当前网关配置见[学习服务接入](../development/Deployment.md#lexarbor-business-api-keys)。
+
 `20261011040000_AddVocabularyFreeReviews` 晚于ReviewState，复用原题目表、student FK与非NULL plan FK。Up只去掉plan_id非空并添加 `plan_id IS NOT NULL OR kind=2` CHECK，不改既有题目/作答/卡/日志。initializer先修缺表，再在现有session advisory lock和事务下收敛，盖章仍NOT NULL、缺表、重复/并发启动均修复；model snapshot同步可空导航与CHECK。
 
-Down在独占表锁下先检查NULL题，有则固定异常失败并保留数据/约束/迁移历史；无NULL才恢复NOT NULL并移除CHECK。旧二进制读NULL不兼容，不能一般性代码回退；[部署](../development/Deployment.md#自由复习升级与回退)定义先全部升级再启用入口的顺序。专项测试核验存量指纹、CHECK/FK与级联；MigrationDiscovery独立完整ID链持续保留。
+Down在独占表锁下先检查NULL题，有则固定异常失败并保留数据/约束/迁移历史；无NULL才恢复NOT NULL并移除CHECK。旧二进制读NULL不兼容，不能一般性代码回退；[旧版部署指南](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#自由复习升级与回退)定义先全部升级再启用入口的顺序。专项测试核验存量指纹、CHECK/FK与级联；MigrationDiscovery独立完整ID链持续保留。
 
 ## 填字母存储迁移与回退
 
@@ -133,7 +135,7 @@ Down在独占表锁下先检查NULL题，有则固定异常失败并保留数据
 
 正规EF链与initializer共用同一幂等SQL；启动先修缺表，再在既有session advisory lock与事务内修复盖章缺列/NOT NULL/CHECK，重复与并发启动收敛。模型/快照同步。升级后的 Student 自动在符合条件的复习中签发方向3，无功能开关；现有启动 initializer 自动迁移与收敛 schema。隐藏字母与答案保持内部，答后才返回完整单词；方向1/2的HTTP与判分不变。三题型的判分、发音门禁、真实作答统计和 Portal 消费均已实现。易错展示从已保存的完整单词/释义读取，损坏快照仍按键回退并标记 snapshotIncomplete。
 
-旧Student二进制不能读取方向3，恢复复习流量前必须完成兼容 Portal 消费方与全部 Student 实例升级。维护顺序见[部署](../development/Deployment.md#填字母存储升级与回退)。Down在题目表ACCESS EXCLUSIVE锁下先检查方向3；存在则固定错误 `Fill-letter questions prevent schema downgrade.`，数据、结构与迁移历史整体保留，不能删题/作答换取回退。无方向3且已停写/备份才移除本迁移的CHECK/三列，并恢复选择题两列NOT NULL；其他表、行和已有约束保留。该锁使并发INSERT不能越过检查。
+旧Student二进制不能读取方向3，恢复复习流量前必须完成兼容 Portal 消费方与全部 Student 实例升级。维护顺序见[旧版部署指南](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#填字母存储升级与回退)。Down在题目表ACCESS EXCLUSIVE锁下先检查方向3；存在则固定错误 `Fill-letter questions prevent schema downgrade.`，数据、结构与迁移历史整体保留，不能删题/作答换取回退。无方向3且已停写/备份才移除本迁移的CHECK/三列，并恢复选择题两列NOT NULL；其他表、行和已有约束保留。该锁使并发INSERT不能越过检查。
 
 验证入口：`Tests/VocabularyFillLettersMigrationPostgresTests.cs`覆盖纯链、存量原值、盖章修复、重复/并发initializer、互斥形态、受控Down与双向并发插入；`Tests/VocabularyFillLettersPostgresTests.cs`覆盖全部题目/作答仓储读法与原文往返，`Tests/VocabularyFillLettersAnswerPostgresTests.cs`验证真实HTTP判分与两次保存边界，`Tests/VocabularyErrorPronePostgresTests.cs`验证真实HTTP三题型统计与快照回退。使用自有PG15及随机测试库，连接见[验证](../development/Verification.md)。
 
@@ -152,7 +154,7 @@ action=`reactivate` 的变更（前后值快照只差 status）。最近已结�
 
 Down 在 `vocab_plan` 独占锁下检查多书段计划，存在则固定错误 `Multi-book vocabulary plans prevent schema downgrade.`，
 数据、结构与迁移历史保留；否则只删除两列。恢复的计划保持 Active，旧二进制可照常读取（它会重新在新词学完时完成计划）。
-旧 Student 二进制不能与多书段范围混跑，升级顺序见[部署](../development/Deployment.md#持续计划升级)。
+旧 Student 二进制不能与多书段范围混跑，升级顺序见[旧版部署指南](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#持续计划升级)。
 
 验证入口：`Tests/VocabularyContinuousPlanMigrationPostgresTests.cs`（端到端场景 27 的恢复条件、单书段转换、
 重复与并发启动不再恢复、盖章库修复、多书段阻止 Down）与 `Tests/MigrationDiscoveryPostgresTests.cs`（完整迁移链）。
@@ -173,7 +175,7 @@ Down 删除视图和表，全部听课记录随之丢失；执行前先停写并
 
 已有非NULL名单时 Down 在独占表锁下固定拒绝并保留数据。安全回退保留兼容读写方和schema，或停机恢复经过核验的完整备份，不删除名单或学习事实来允许降级。验证入口：`Tests/VocabularyDailyTasksPostgresTests.cs`、`Tests/VocabularyDailyMigrationPostgresTests.cs`。
 
-生产只读检查、完整备份与恢复验证、切换和回退步骤见[每日两组任务升级](../development/Deployment.md#每日两组任务升级)。
+旧库的生产只读检查、完整备份、恢复验证、切换与回退步骤见[每日两组任务升级记录](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#每日两组任务升级)。
 
 ## Listening calendar migration
 

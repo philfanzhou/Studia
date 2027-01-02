@@ -27,7 +27,7 @@ Deploy a Lexarbor release implementing [Lexarbor #466](https://github.com/philfa
 | `POST /api/vocabulary/students/{studentId}/notebook/items` | `{actor, word, meaningId}` 引用已有释义（`word` 为搜索用拼写，服务端用它重新搜索并核对 `meaningId`）；`{actor, word, partOfSpeech?, meaning}` 提交投稿。返回条目 |
 | `POST /api/vocabulary/students/{studentId}/notebook/items/{itemId}/remove` | `{actor}`；学生不能移除教师加入的条目 |
 | `POST /api/vocabulary/students/{studentId}/notebook/items/{itemId}/resubmit` | `{actor, word, partOfSpeech?, meaning}`: edits a rejected item and submits it to Lexarbor again (see [Resubmitting a rejected item](#resubmitting-a-rejected-item)). Returns the stored item |
-| `POST /api/vocabulary/students/{studentId}/notebook/photo` | Photo import preview: multipart with exactly one `file` part (JPEG or PNG, at most 20 MB). Adds nothing and keeps nothing; returns `candidates` (see [Photo import](#photo-import)) |
+| `POST /api/vocabulary/students/{studentId}/notebook/photo` | 上传一张图片，返回候选词预览。预览不会自动加入生词本，详见[拍照导入](#photo-import)。 |
 
 `actor` 为 `{"type":"student"}` 或 `{"type":"teacher","teacherId":"…"}`。错误：400 `VOCAB_NOTEBOOK_INVALID`（空或超长：单词 100、释义 500、词性 32）/ `VOCAB_NOTEBOOK_ACTOR_INVALID`；403 `VOCAB_NOTEBOOK_REMOVE_FORBIDDEN`；404 `VOCAB_STUDENT_NOT_FOUND` / `VOCAB_NOTEBOOK_ITEM_NOT_FOUND` / `VOCAB_NOTEBOOK_MEANING_NOT_FOUND`（引用的释义已不在启用词书中）；409 `VOCAB_NOTEBOOK_ITEM_NOT_REJECTED` (resubmit only: the item is not rejected, or stopped being rejected while the request ran)；503 `VOCAB_CATALOG_UNAVAILABLE`（Lexarbor 不可用或未启用集成，状态不变）。The photo route also answers 400 `VOCAB_PHOTO_INVALID` (no single `file` part, not a JPEG or PNG by signature, empty, over 20 MB, or refused by StructaDoc) and 503 `VOCAB_PHOTO_IMPORT_UNAVAILABLE` (photo import off, or StructaDoc unavailable, timed out or answering outside its contract).
 
@@ -88,6 +88,12 @@ Learning waits for approval ([ADR-0027](https://gitee.com/philfanzhou/Ruoyu.Stud
 
 ## Photo import
 
+[Studia 网关](../../../src/Service/LearningGateway.cs)转发 `notebook/photo` 请求。[Lexarbor 预览接口](https://github.com/philfanzhou/Lexarbor/blob/main/src/Lexarbor.Service/Learning/VocabularyNotebookEndpoints.cs)接收 multipart 字段 `file` 并返回候选词。确认后再通过普通添加接口写入生词本。验证时分别检查预览、确认和重新查询，不能用预览成功证明已经收录。
+
+接入时核对[学习服务配置](../../development/Deployment.md#lexarbor-business-api-keys)。图片与诊断记录的保留方式见 [Lexarbor 拍照导入记录](https://github.com/philfanzhou/Lexarbor/blob/main/docs/api/LearnerProgress.md#photo-import-traces)。
+
+**历史实现。** 以下识别流程和诊断方式适用于迁出前的 Student。
+
 Decision: [ADR-0027 Photo import](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0027-vocabulary-notebook-and-lexarbor-submissions.md#photo-import). The preview is one request. Confirmation uses the ordinary add route once per selected candidate with a complete meaning, applying the actor and merge rules above. Each add can succeed or fail independently.
 
 1. **Input.** The photo is read into memory, checked (JPEG `FF D8 FF` or the PNG signature, 1 byte to 20 MB) and the student must exist; then it is passed on and dropped. Nothing about it is stored.
@@ -101,7 +107,7 @@ Decision: [ADR-0027 Photo import](https://gitee.com/philfanzhou/Ruoyu.Study/blob
    - `meaning` is the OCR definition or an empty string for spelling-only entries. `recognized` is null and remains in the response for compatibility. `meanings[]` contains `{meaningId, word, wordKey, partOfSpeech, meaning, meaningKey, bookName}`.
 6. **Failures and diagnostics.** StructaDoc errors return 503 `VOCAB_PHOTO_IMPORT_UNAVAILABLE`. A failed or malformed Lexarbor batch returns 503 `VOCAB_CATALOG_UNAVAILABLE` for the whole preview. Student logs counts for the OCR response, extracted entries and matches.
 
-See [Deployment](../../development/Deployment.md#photo-import) for settings and verification.
+旧版配置见[迁出前的拍照导入指南](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#photo-import)。
 
 ## Lexarbor integration identity
 
@@ -114,6 +120,8 @@ Set `Lexarbor:SupplementaryBookId` to exclude the submission supplement from the
 表 [`vocab_notebook_item`](../../database/tables/vocab_notebook_item.md)（迁移 `20261101000000_AddVocabularyNotebook`，`DatabaseInitializer` 双轨幂等建表）。`20261103000000_AddVocabularyNotebookRejection` adds `review_comment` and the rejected status, and `20261103010000_AddVocabularyNotebookRevision` adds the original-text columns of revised items; startup convergence runs the same idempotent SQL. See [migrations](../../database/migrations.md) for rollback.
 
 ## 验证
+
+当前网关验证见 [LearningGatewayPostgresTests](../../../src/Tests/LearningGatewayPostgresTests.cs)。以下为迁出前的测试记录。
 
 - `VocabularyNotebookServiceTests`：引用、合并与教师接管、删除权限、审核结果三种同步、查询失败、校验，以及生词先于 Plan Scope 出新词。
   Learning waits for approval: pending items added by the student or a teacher are not new words for the learning group or the Extra Learning Batch and become the first new word after approval; a submission approved at once is a new word immediately; a card learned from a pending item is left out of the daily review groups and free review until approval, then continues at the approved meaning; a removed item's card continues only after an approval that kept its key; no request reaches Lexarbor with the submission book ID.
