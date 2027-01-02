@@ -14,16 +14,16 @@ The endpoint accepts a trimmed name substring (1–100 characters). It returns `
 
 ## Build and test
 
-Use the .NET 10 SDK. Run these commands from the repository root.
+使用 .NET 10 SDK，在仓库根目录执行以下命令。
 
 ```sh
 dotnet build src/Studia.sln --configuration Release
-# Set STUDENT_SCAN_TEST_CONNECTION to a disposable PostgreSQL 15 admin connection first.
-python3 tests/run_student_tests.py Release
+# 先将 STUDENT_SCAN_TEST_CONNECTION 指向可销毁的 PostgreSQL 15 管理连接。
+python3 tests/run_student_tests.py Release --allow-shared42-skip
 docker build -f src/Host/Dockerfile -t studia:local .
 ```
 
-The test account creates and drops isolated databases. The source includes its shared libraries and test fixtures. Both Portals consume Studia over HTTP.
+测试账号会创建并删除隔离数据库；源码包含共享库与测试夹具，两个门户通过 HTTP 使用 Studia。`tests/run_student_tests.py` 先通过 `dotnet test --list-tests` 独立发现用例，再运行测试，并把 TRX 结果、独立发现清单以及当前提交和测试程序集摘要写入 `artifacts/student-test-results/verification-manifest.json`，由 `tests/verify_student_test_results.py` 校验完整性。没有 Shared42 外部协调器时用 `--allow-shared42-skip` 显式豁免跨服务探针；也可以先运行 `tests/run_shared42_probe.py`，再用 `--shared42-evidence` 提供回执。详见[验证说明](docs/development/Verification.md)。
 
 ## Releases and deployment
 
