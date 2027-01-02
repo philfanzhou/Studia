@@ -1,5 +1,7 @@
 # vocab_issued_question — 已发题目表
 
+> 本文记录迁出前 Student 的发题表。当前题目由 Lexarbor 管理，Studia 只转发学习请求。旧表的保留与退役见[交接指南](../../development/LearningHandoff.md#retire-the-inactive-student-tables)。
+
 ## 基本信息
 
 - 表名：`vocab_issued_question`
@@ -74,4 +76,4 @@
 
 - Part-of-speech choice storage uses `20261114000000_AddVocabularyPartOfSpeechChoice`. Student startup repairs older stamped schemas with the same SQL. Down is guarded while any direction 7 snapshot exists.
 
-- Linked review storage uses `20261115010000_AddVocabularyLinkedReview`. It adds nullable clue and hint fields and extends the checks. See [Student deployment](../../development/Deployment.md#linked-word-family-review) for compatibility and rollback.
+- 旧迁移 `20261115010000_AddVocabularyLinkedReview` 增加可空的线索与提示字段，并扩展约束。兼容条件与回退限制见[旧版关联复习部署说明](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#linked-word-family-review)。

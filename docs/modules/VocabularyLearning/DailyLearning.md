@@ -2,6 +2,8 @@
 
 Current date authority: [ADR-0025](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0025-server-learning-calendar.md). Student determines daily writes and statistics from its server Beijing calendar; client date/timezone fields are compatibility hints only. Saved historical local dates remain unchanged. This supersedes earlier client-local date descriptions below.
 
+> 当前 [Studia 网关](./README.md)把学习请求转发给 Lexarbor。下文涉及 Student 本地签发、判分、存储及旧测试类的内容仅用于追溯迁出前的实现。
+
 ## Current daily routine contract
 
 Current authority: [ADR-0024](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0024-vocabulary-continuous-daily-routine.md).
@@ -71,7 +73,7 @@ issued question's answered time, FSRS update, review log and applicable progress
 After a rollback, the learner can retry the same question. Replay returns the current card due
 date, or the saved answer time for historical attempts whose cards are absent. See [ADR-0019](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0019-vocabulary-learning-context.md#独立复习生命周期与边界).
 
-**Question generation** ([ADR-0028](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0028-lexarbor-selects-learning-question-types.md)):
+**历史实现 · 迁出前的按需出题** ([ADR-0028](https://gitee.com/philfanzhou/Ruoyu.Study/blob/ee58b013057858e9e17b4073be5131fdecebc046/docs/adr/0028-lexarbor-selects-learning-question-types.md)):
 Student asks Lexarbor for one question at a time and Lexarbor chooses the type. Catalog targets use
 `POST /api/vocabulary/learning-question` with `{wordId,bookId,meaningId,mode,unitId,sameEntryKind:true}`.
 Pending notebook submissions get no questions; a target saved from a submission before learning waited for
@@ -96,7 +98,8 @@ elements equal to the answer and nulls only on letters). A response that fails, 
 the legacy question shape is a catalog failure. The check never applies to saved questions. Pending
 questions are reused without another request; pre-upgrade questions stay
 reusable and judgeable with the same audio guard and statistics, including while Lexarbor is down.
-Follow the compatibility order in [Deployment](../../development/Deployment.md#on-demand-learning-questions).
+
+**当前按需出题。** [学习网关](../../../src/Service/LearningGateway.cs)转发下一题、作答与音频请求。出题规则见 Lexarbor 的[学习题目契约](https://github.com/philfanzhou/Lexarbor/blob/main/docs/api/LearningQuestions.md)，网关接入见[学习服务配置](../../development/Deployment.md#lexarbor-business-api-keys)。旧版 Student 保存题目快照时的兼容顺序见[按需出题升级记录](https://gitee.com/philfanzhou/Ruoyu.Study/blob/7ae1659d0fd4fbec94dfe33c36ce1b7b74d4fd92/src/services/ruoyu.student/docs/development/Deployment.md#on-demand-learning-questions)。
 
 `done` 的 reason：`daily-learning-completed`（今日学习组已完成）、`daily-reviews-completed`（今日独立复习组已完成）、`extra-batch-completed`（本批继续学习已完成）、`no-due-reviews`（无到期复习）、
 `scope-exhausted`（范围内全部单词都已有卡；计划保持 Active，当日记“新词已学完”并按当前范围刷新 total_words，学生追加范围后继续学新词）；`no-reviewable-due-cards`（到期卡均缺定位或词库目标不可用，保留历史）。
@@ -248,6 +251,10 @@ The four question types support issuance, safe projection, judging, pronunciatio
   plan/question 链式级联）。
 
 ## 验证入口
+
+当前网关的建档和路由转发验证见 [LearningGatewayPostgresTests](../../../src/Tests/LearningGatewayPostgresTests.cs)。测出题、判分或进度时还需核对 Lexarbor 返回的业务结果。
+
+以下旧测试类名仅用于追溯迁出前的验证记录。
 
 - 领域行为（InMemory）：`Tests/Vocabulary/VocabularyLearningServiceTests.cs`
   （场景：学完当日新词完成/范围内复习要求/范围外到期词、多词义计 1 词、跨书同键、
