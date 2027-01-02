@@ -68,14 +68,18 @@ jobs:
       - name: Run all Student tests with disposable PostgreSQL
         env:
           STUDENT_SCAN_TEST_CONNECTION: Host=127.0.0.1;Port=${{ job.services.postgres.ports['5432'] }};Username=postgres;Password=studia-ci;Database=postgres
-        run: python3 tests/run_student_tests.py Release
+        # Shared42 跨服务探针需要外部 Portal 与 AI Tutor 协调器；普通 CI 通过显式豁免允许该环境门控用例跳过，
+        # 其余全部结果仍需通过独立发现集合、报告来源与唯一性校验。
+        run: python3 tests/run_student_tests.py Release --allow-shared42-skip
 
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: unit-test-results
-          path: artifacts/student-test-results/results.trx
+          path: |
+            artifacts/student-test-results/results.trx
+            artifacts/student-test-results/verification-manifest.json
           if-no-files-found: ignore
 
       - name: Check historical handoff tools
@@ -83,6 +87,9 @@ jobs:
 
       - name: Check startup configuration
         run: python3 -m unittest discover -s tests/deployment -p 'test_*.py'
+
+      - name: Check Student test verifier
+        run: python3 -m unittest discover -s tests/verification -p 'test_*.py'
 
   container-build:
     name: Container image build
