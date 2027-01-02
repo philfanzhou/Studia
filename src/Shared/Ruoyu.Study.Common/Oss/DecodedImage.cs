@@ -46,24 +46,6 @@ public sealed class DecodedImage : IDisposable
         }
     }
 
-    public void Rotate(int degrees)
-    {
-        if (degrees is not (0 or 90 or 180 or 270)) throw new ArgumentOutOfRangeException(nameof(degrees));
-        if (degrees == 0) return;
-        foreach (var frame in _frames)
-        {
-            frame.Rotate(degrees);
-            // Manual rotation historically removes the orientation tag, without
-            // applying it to pixels or discarding the remaining EXIF/ICC metadata.
-            if (frame.GetExifProfile() is { } exif)
-            {
-                exif.RemoveValue(ExifTag.Orientation);
-                frame.SetProfile(exif);
-            }
-            frame.Orientation = Orientation.Undefined;
-        }
-    }
-
     public byte[] ToJpeg(int? quality = null)
     {
         if (quality is < 1 or > 100) throw new ArgumentOutOfRangeException(nameof(quality));

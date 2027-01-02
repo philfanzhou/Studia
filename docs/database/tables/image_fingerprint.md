@@ -38,6 +38,6 @@
 - `upload_record_id IS NULL` 的指纹称为"孤儿指纹"，表示其上传记录已被删除但指纹仍保留
 - OSS 路径用于僵尸文件检测（对比 ListOssObjects 和 GetRegisteredOssPaths）
 
-## 旋转的指纹边界
+## Historical fingerprints
 
-旋转只按当前 `upload_record_id` 与独立保存的 `oldPath` 删除旧指纹，和新指纹、record 路径在一次 SaveChanges 中提交；其他记录/学生共享旧路径的指纹保留。旧对象不会因指纹替换而删除，也不触发任何对象清理。对象路径是大小写敏感的 opaque 键，不是内容 revision；详见[图片旋转](../../modules/ImageUpload/ImageRotation.md)。
+Manual rotation is retired. Reading a legacy image must not replace a file or alter fingerprints. Keys remain case-sensitive and opaque. See [image orientation](../../modules/ImageUpload/ImageRotation.md).

@@ -36,7 +36,7 @@
 
 - 图片上传记录管理
 - 图片指纹与去重
-- 图片旋转
+- Automatic orientation on upload and read compatibility for historical records
 - 指纹定期清理
 
 详细需求：[ImageUploadSubmit](../modules/ImageUpload/ImageUploadSubmit.md) | [UploadRecordRevision](../modules/ImageUpload/UploadRecordRevision.md) | [ImageFingerprint](../modules/ImageUpload/ImageFingerprint/01-FEATURE.md) | [ImageRotation](../modules/ImageUpload/ImageRotation.md) | [FingerprintCleanup](../modules/ImageUpload/FingerprintCleanup/01-FEATURE.md)

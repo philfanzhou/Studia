@@ -52,14 +52,14 @@
 |------|----------|
 | `Information` | 正常流程的关键决策点（如"上传成功，recordId = x"） |
 | `Warning` | 非致命但需留意（如 OSS 删除失败、记录仍有图片被保留） |
-| `Error` | 异常路径（如 OSS 下载抛异常、旋转图片失败），必须附带 `ex` 参数 |
+| `Error` | Include the exception for failed storage operations. |
 | `Critical` | 暂不在本模块使用 |
 
 ### 2.2 日志模板
 
 ```csharp
 // 好
-_logger.LogError(ex, "Failed to rotate image: RecordId={RecordId}, ImageIndex={ImageIndex}", id, imageIndex);
+_logger.LogError(ex, "Failed to read image for record {RecordId}", id);
 _logger.LogWarning(ex, "Failed to delete OSS file '{ObjectPath}' during '{Operation}'. Manual cleanup may be required.", objectPath, operation);
 _logger.LogInformation("Upload record {RecordId} still has {Count} remaining images after review, keeping record", id, record.ImagePaths.Count);
 
@@ -111,7 +111,7 @@ _logger.LogError($"Failed: {id}");
 
 ### 3.3 布尔返回值
 
-- 简单"是否成功"使用 `bool` 返回（如 `RotateUploadImageAsync`, `MarkUploadRecordUnderReviewAsync`, `ResetUploadRecordStatusAsync`）
+- Use a boolean for operations that only report success or failure.
 - 需附带上文信息时使用 `{ bool Success, string? Message, ... }` 对象返回
 
 ---
@@ -179,7 +179,6 @@ _logger.LogError($"Failed: {id}");
 - "写入记录 + 写入指纹" 必须在**同一次 `IUnitOfWork.SaveChangesAsync`** 中提交（当前实现满足）
 - 删除顺序：先删指纹（`RemoveByUploadRecordIdAsync`），再删记录（`DeleteAsync`），最后 `SaveChangesAsync`
 - OSS 删除放在事务外，由 `SafeDeleteOssFile(s)Async` 兜底
-- 图片旋转：新 hash 写入、旧路径删除、`record.ImagePaths[i]` 更新，必须在一次 `SaveChangesAsync` 中完成
 
 ### 5.5 纯函数优先
 
@@ -199,7 +198,6 @@ _logger.LogError($"Failed: {id}");
   - `#region Append & Returned Record`
   - `#region Removal Paths`
   - `#region Status Operations`
-  - `#region Rotation`
   - `#region Existence Checks`
   - `#region Private Helpers`
 

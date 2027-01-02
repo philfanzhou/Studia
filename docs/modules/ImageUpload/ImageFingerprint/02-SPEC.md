@@ -61,7 +61,7 @@ ImageFingerprint 模块负责为每位学生上传的图片生成基于 SHA256 �
 - [ ] **REQ-DELETE-01**：调用 `DeleteUploadRecordAsync` 后，该 `upload_record_id` 对应的指纹记录的 `upload_record_id` 被置为 NULL（而非删除），指纹保留。后续由懒验证（见 2.7 节）或对账任务（见 2.7 节 REQ-RECON-01~03）决定是否清理。
 - [ ] **REQ-DELETE-02**：调用 `RemoveImagesFromRecordAsync` 移除图片时，被移除图片对应的指纹记录同步删除（按 OssPath 删，图片确实从 OSS 删除）；剩余图片的指纹保留。
 - [ ] **REQ-DELETE-03**：调用 `RemoveImageFromRecordAsync` 按索引删除单张图片时，该图片对应指纹同步删除（按 OssPath 删）。
-- [ ] **REQ-DELETE-04**：调用 `RotateUploadImageAsync` 旋转图片后，旧路径指纹被删除，新路径指纹被写入，旋转前后同一记录的指纹总数不变。
+- **REQ-DELETE-04** A request to the retired rotation route leaves all fingerprints and upload records unchanged.
 - **REQ-DELETE-05**：已退役（2026-11-30）：`RemoveProcessedImagesAsync` 与 `/api/uploads/{recordId}/remove-processed` 随 Mistake 来源集成一并删除（Emenda #23 已删除调用方）。已有指纹的保留与懒验证仍按 REQ-LAZY / REQ-RECON 执行。
 
 ### 2.5 存在性预检
@@ -152,11 +152,9 @@ ImageFingerprint 模块负责为每位学生上传的图片生成基于 SHA256 �
 - 上传 `[imgA, imgB, imgC]` 后调用 `RemoveImageFromRecordAsync(recordId, studentId, 1)`
 - 断言：`imgB` 的 hash 不再出现在该学生的指纹中；`imgA`、`imgC` 的 hash 仍可被 `CheckImagesExistAsync` 命中
 
-### 3.5 旋转图片
+### 3.5 Historical records
 
-**场景 K：旋转 90° 后指纹更新**
-- 上传 `[imgA]` 后调用 `RotateUploadImageAsync(recordId, studentId, 0, 90)`
-- 断言：旧 OSS 路径对应的指纹不再存在；新路径下存在一条新指纹记录，其 hash ≠ 原 hash
+Clients must use the [published image](../UploadRecordRevision.md) with no manual rotation operation.
 
 ### 3.6 存在性预检
 
@@ -200,7 +198,7 @@ ImageFingerprint 模块负责为每位学生上传的图片生成基于 SHA256 �
 
 ### 4.5 可观测性
 
-- 关键异常（如 `RotateUploadImageAsync` 中 OSS 下载/上传/删除失败）必须记录 `Error` 或 `Warning` 级日志，附带 `RecordId`、`ImageIndex` 上下文。
+- Log failed storage operations without logging image data.
 - OSS 删除失败使用 `Warning` 级别，避免误告警。
 
 ---
@@ -210,7 +208,7 @@ ImageFingerprint 模块负责为每位学生上传的图片生成基于 SHA256 �
 ### 5.1 覆盖率目标
 
 - 对 `ImageFingerprintRepository` 的 6 个公开方法 **100% 覆盖**。
-- 对 `ImageUploadDomainService` 中与指纹相关的公开入口（`UploadImagesFromStagingAsync`、`AppendImagesToRecordAsync`、`CheckImagesExistAsync`、`RemoveImagesFromRecordAsync`、`RemoveImageFromRecordAsync`、`RotateUploadImageAsync`、`DeleteUploadRecordAsync`）的指纹相关分支达到 **80% 分支覆盖**。
+- 对 `ImageUploadDomainService` 中与指纹相关的公开入口（`UploadImagesFromStagingAsync`、`AppendImagesToRecordAsync`、`CheckImagesExistAsync`、`RemoveImagesFromRecordAsync`、`RemoveImageFromRecordAsync`、`DeleteUploadRecordAsync`）的指纹相关分支达到 **80% 分支覆盖**。
 - 对 `ComputeSha256Hash`（private static）通过公开调用路径间接覆盖所有逻辑分支。
 
 ### 5.2 必须测试的错误路径
@@ -220,7 +218,7 @@ ImageFingerprint 模块负责为每位学生上传的图片生成基于 SHA256 �
 3. 跨批次 hash 冲突（`existingFingerprints.Count > 0`）。
 4. OSS 异常抛出时，已上传文件被 `SafeDeleteOssFilesAsync` 回滚。
 5. `RemoveImageFromRecordAsync` 传入越界 `imageIndex` → 返回失败、不修改数据库。
-6. `RotateUploadImageAsync` 传入非法旋转角度（非 0/90/180/270）→ 返回 false。
+6. A manual rotation request cannot change stored bytes or fingerprints.
 7. `CheckImagesExistAsync` 传入不匹配 studentId → 全部返回 `Exists=false`。
 
 ### 5.3 测试环境要求

@@ -70,12 +70,6 @@ public class ImageUploadDomainService
         _dedicatedBucket = storageOptions?.DedicatedBucket ?? false;
     }
 
-    private static string ComputeSha256Hash(byte[] imageBytes)
-    {
-        var hashBytes = SHA256.HashData(imageBytes);
-        return Convert.ToHexString(hashBytes).ToLowerInvariant();
-    }
-
     private bool CanProbe(string key) => SharedOriginalKeys.IsStudentImage(key)
         || (!_dedicatedBucket && !SharedOriginalKeys.IsReservedOrUnsafe(key)
             && key.StartsWith(OssPathPrefixConstants.Mistakes, StringComparison.Ordinal));
@@ -422,43 +416,12 @@ public class ImageUploadDomainService
         return results;
     }
 
-    private static string NewImageFileName() => $"image_{Guid.NewGuid():N}.jpg";
-
     private void ObserveDeferredCleanup(Guid recordId, int? imageIndex, string path, string reason)
     {
         // A short identifier correlates observations without exposing object paths or content hashes.
         var objectId = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..12];
         _logger.LogWarning("Deferred OSS cleanup: RecordId={RecordId}, ImageIndex={ImageIndex}, Reason={Reason}, ObjectId={ObjectId}",
             recordId, imageIndex, reason, objectId);
-    }
-
-    private async Task PreserveOrCleanupCandidatesAsync(IEnumerable<string>? paths, bool commitAttempted, Guid recordId, string operation)
-    {
-        if (paths == null) return;
-        foreach (var path in paths)
-        {
-            // SaveChanges may have committed before its response failed. Never infer rollback.
-            if (commitAttempted)
-            {
-                ObserveDeferredCleanup(recordId, null, path, "CommitOutcomeNotConfirmed");
-                continue;
-            }
-            try
-            {
-                if (!await _ossService.DeleteAsync(path))
-                    ObserveDeferredCleanup(recordId, null, path, "UnpublishedCandidateCleanupRejected");
-            }
-            catch (Exception)
-            {
-                ObserveDeferredCleanup(recordId, null, path, "UnpublishedCandidateCleanupFailed:" + operation);
-            }
-        }
-    }
-
-    private static string BuildOssFolder(string studentId, Guid recordId)
-    {
-        var now = DateTimeOffset.UtcNow;
-        return $"{studentId}/{now.Year}/{now.Month:D2}/{now.Day:D2}/{recordId}";
     }
 
     private async Task SafeDeleteOssFileAsync(string objectPath, string operation)
@@ -481,78 +444,4 @@ public class ImageUploadDomainService
             await SafeDeleteOssFileAsync(path, operation);
         }
     }
-
-    public async Task<bool> RotateUploadImageAsync(Guid id, string studentId, int imageIndex, int rotation)
-    {
-        var record = await _uploadRecordRepository.GetByIdAndStudentIdAsync(id, studentId);
-        if (record == null) return false;
-
-        if (imageIndex < 0 || imageIndex >= record.ImagePaths.Count) return false;
-
-        // Normalize rotation to 0, 90, 180 or 270.
-        rotation = rotation % 360;
-        if (rotation < 0) rotation += 360;
-        if (rotation is not (0 or 90 or 180 or 270)) return false;
-
-        if (rotation == 0)
-        {
-            // A valid zero-degree rotation performs no writes.
-            return true;
-        }
-
-        if (record.Status == (int)UploadStatus.Processing) return false;
-
-        var oldPath = record.ImagePaths[imageIndex].Path;
-        string? newPath = null;
-        var commitAttempted = false;
-        try
-        {
-            using var stream = await _ossService.DownloadAsync(oldPath);
-            using var image = await GuardedImageDecoder.LoadAsync(stream);
-
-            image.Rotate(rotation);
-            var imageBytes = image.ToJpeg();
-
-            // Copy-on-write: allocate a new key before replacing the database reference.
-            var folder = BuildOssFolder(studentId, id);
-            newPath = await _ossService.UploadAsync(imageBytes, NewImageFileName(), "image/jpeg", OssBucket.Uploads, folder);
-
-            // Update image path and timestamp
-            record.ImagePaths[imageIndex].Path = newPath;
-            record.UpdatedAt = DateTimeOffset.UtcNow;
-
-            // Remove old fingerprint, add new fingerprint
-            if (!string.IsNullOrWhiteSpace(oldPath))
-            {
-                await _imageFingerprintRepository.RemoveByUploadRecordAndOssPathAsync(id, oldPath);
-            }
-            var newHash = ComputeSha256Hash(imageBytes);
-            var newFingerprint = new ImageFingerprintModel
-            {
-                Id = Guid.NewGuid(),
-                Hash = newHash,
-                StudentId = studentId,
-                UploadRecordId = id,
-                ImageIndex = imageIndex,
-                OssPath = newPath,
-                CreatedAt = DateTimeOffset.UtcNow
-            };
-            await _imageFingerprintRepository.AddRangeAsync(new List<ImageFingerprintModel> { newFingerprint });
-
-            // Publish the record and fingerprint together.
-            await _uploadRecordRepository.UpdateAsync(record);
-            commitAttempted = true;
-            await _unitOfWork.SaveChangesAsync();
-            ObserveDeferredCleanup(id, imageIndex, oldPath, "OldObjectMayHaveInflightReferences");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _unitOfWork.DiscardChanges();
-            await PreserveOrCleanupCandidatesAsync(newPath == null ? null : new[] { newPath }, commitAttempted, id, "RotateImage");
-            _logger.LogError(ex, "Failed to rotate image: RecordId={RecordId}, ImageIndex={ImageIndex}", id, imageIndex);
-            return false;
-        }
-    }
-
 }
