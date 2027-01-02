@@ -2,11 +2,9 @@
 
 Student maintains existing upload records. It does not create new ones, append images, or create a returned upload. For new worksheet images, use Emenda. A chat or job [shared original](./ImageUploadSubmit.md) is not an upload record. The legacy statuses remain Pending=1, Processing=2 and Returned=5; Student does not own mistake review states.
 
-## 新对象键与发布边界
+## Published pixels
 
-[Rotation](./ImageRotation.md) writes a new JPEG to `uploads/{studentId}/{yyyy}/{MM}/{dd}/{recordId}/image_{randomGuid:N}.jpg`; it does not overwrite the prior bytes. Keys are opaque and case-sensitive. A position, count, or record version is not an object identity. Existing paths need no migration.
-
-The record and its current fingerprint publish the replacement path in one database commit. If rotation fails before Save, Student discards tracked changes and can clean up an unpublished candidate. Once Save has been attempted, an error is not proof of rollback: retain the old object and candidate and re-read the record from a fresh scope. Do not delete the old bytes just because the current record points elsewhere: an object is deleted only after no current record references its exact key.
+Historical upload records keep their existing case-sensitive object keys. The retired manual rotation route cannot replace bytes, change fingerprints or publish a new revision. Keep historical rotation metadata for revision comparison and source handoffs. Do not apply those angles again when displaying an already edited file. Display clients still honor embedded EXIF.
 
 ## Existing record maintenance
 
@@ -15,11 +13,11 @@ The record and its current fingerprint publish the replacement path in one datab
 
 ## 消费兼容与验证
 
-Portal and Emenda must treat paths as opaque and re-read the record after edits. `ImageObjectWritesPostgresTests` covers rotation, failed or uncertain commits, deletion, and real version races. `SharedOriginalHttpTests` also verifies that retired writer paths cannot change historical data. Use an owned PostgreSQL 15 instance via `STUDENT_SCAN_TEST_CONNECTION`; the fixture creates isolated databases.
+Portal and Emenda must treat paths as opaque and re-read the record after edits. `ImageObjectWritesPostgresTests` checks that stale rotation requests leave the record intact and that image removal publishes a new revision. `SharedOriginalHttpTests` also verifies that retired writer paths cannot change historical data. Use an owned PostgreSQL 15 instance via `STUDENT_SCAN_TEST_CONNECTION`; the fixture creates isolated databases.
 
 ```bash
-cd src/services/ruoyu.student/src
-dotnet build Ruoyu.Study.Student.sln --configuration Release
+cd src
+dotnet build Studia.sln --configuration Release
 dotnet test Tests/Ruoyu.Study.Student.Domain.Tests.csproj --configuration Release
 ```
 

@@ -31,7 +31,6 @@ public static partial class ImageUploadHttpEndpoints
         group.MapPost("/students/{studentId}/uploads/{recordId:guid}/reset-status", ResetUploadRecordStatus);
         group.MapPost("/students/{studentId}/uploads/{recordId:guid}/remove-images", RemoveImagesFromRecord);
         group.MapDelete("/students/{studentId}/uploads/{recordId:guid}/after-review", DeleteUploadRecordAfterReview);
-        group.MapPost("/students/{studentId}/uploads/{recordId:guid}/rotate", RotateUploadImage);
 
         // ===== Global upload query =====
         group.MapGet("/uploads", GetAllUploadRecords);
@@ -241,26 +240,7 @@ public static partial class ImageUploadHttpEndpoints
         return StudentHttpResponse.Ok();
     }
 
-    // 14. POST /api/students/{studentId}/uploads/{recordId}/rotate — 旋转上传图片
-    private static async Task<IResult> RotateUploadImage(
-        string studentId,
-        Guid recordId,
-        [FromBody] RotateUploadImageRequest request,
-        ImageUploadDomainService imageUploadService)
-    {
-        if (MissingStudentIdError(studentId) is { } studentIdError)
-            return studentIdError;
-
-        var success = await imageUploadService.RotateUploadImageAsync(
-            recordId, studentId, request.ImageIndex, request.Rotation).ConfigureAwait(false);
-
-        if (!success)
-            return StudentHttpResponse.BadRequest("Failed to rotate image");
-
-        return StudentHttpResponse.Ok();
-    }
-
-    // 15. GET /api/uploads — 全局上传记录分页查询（支持无 studentId）
+    // 14. GET /api/uploads — 全局上传记录分页查询（支持无 studentId）
     private static async Task<IResult> GetAllUploadRecords(
         [FromQuery] string? studentId,
         [FromQuery] int? status,

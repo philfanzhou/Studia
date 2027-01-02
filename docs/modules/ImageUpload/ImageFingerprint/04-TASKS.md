@@ -87,12 +87,12 @@
   {
     "id": "T09",
     "depends_on": [],
-    "action": "审查 RotateUploadImageAsync：确认旋转后 ComputeSha256Hash 重新计算、旧 ossPath 的指纹被 RemoveByOssPathAsync 删除、新指纹通过 AddRangeAsync 写入、record.ImagePaths 与 UpdatedAt 更新、并在同一 SaveChangesAsync 中提交。",
+    "action": "Verify retired rotation requests leave stored record bytes and revision unchanged.",
     "files": [
-      "src/Domain/Services/ImageUploadDomainService.cs"
+      "src/Tests/ImageObjectWritesPostgresTests.cs"
     ],
-    "acceptance": "dotnet test --filter FullyQualifiedName~RotateUploadImageAsync",
-    "notes": "Common GuardedImageDecoder 的调用位于此方法；注意 OSS 下载失败时的日志记录。"
+    "acceptance": "dotnet test --filter FullyQualifiedName~RetiredRotateRequest",
+    "notes": "Use a historical record with an existing angle."
   },
   {
     "id": "T10",

@@ -48,7 +48,7 @@
 | UT-29 | 上传空图片列表走"非指纹路径" | `images = null` 或 Count == 0 | `UploadImagesAsync` | `AddRangeAsync` **未**被调用；`Success == true` | N/A（非核心路径，作为守护） |
 | UT-30 | CreateReturnedRecordAsync 生成指纹 | 图片列表 2 张，OSS 正常下载字节；hash 计算成功 | `CreateReturnedRecordAsync(studentId, paths, comments)` | `AddRangeAsync` 被调用，Count == 2 | REQ-UPLOAD-06 |
 
-#### UT-31 ~ UT-40：删除 / 旋转路径
+#### UT-31 to UT-40. Deletion and historical records
 
 | # | 场景 | Given | When | Then | 验证 SPEC |
 |---|------|-------|------|------|-----------|
@@ -59,9 +59,7 @@
 | UT-35 | `RemoveImagesFromRecordAsync` 移除最后一张 | record.ImagePaths = [pA]，移除 [pA] | 调用 | `RemoveByUploadRecordIdAsync(id)` 被调用；`DeleteAsync(id)` 被调用；`RecordDeleted == true` | REQ-DELETE-02 |
 | UT-36 | `RemoveImageFromRecordAsync` 按索引删除中间一张 | 3 张图，删除 index=1 | 调用 | `RemoveByOssPathAsync(paths[1])` 被调用；返回 `RemainingImageCount == 2` | REQ-DELETE-03 |
 | UT-37 | `RemoveImageFromRecordAsync` 越界索引 | 2 张图，index=5 | 调用 | `Success == false`；`Message` 非空；仓储未被调用 | REQ-DELETE-03 |
-| UT-38 | `RotateUploadImageAsync` 旋转合法角度 | 单张图；mock Common GuardedImageDecoder 旋转后 bytes 与原 bytes 不同 | `RotateUploadImageAsync(id, sid, 0, 90)` | `RemoveByOssPathAsync(oldPath)` 被调用；`AddRangeAsync` 被调用且新 hash != 旧 hash；`UpdateAsync(record)` 被调用 | REQ-DELETE-04 |
-| UT-39 | `RotateUploadImageAsync` 非法角度 | rotation=45 | 调用 | 返回 false；无仓储调用 | REQ-DELETE-04 |
-| UT-40 | `RotateUploadImageAsync` OSS 下载失败 | `IOssService.DownloadAsync` 抛 | 调用 | 返回 false；`logger.LogError` 被调用；指纹未变更 | N/A |
+| UT-38–40 | Retired manual edit | Existing image with historical metadata | POST the old rotation request | HTTP 404, unchanged record, no object I/O | REQ-DELETE-04 |
 
 #### UT-41 ~ UT-45：预检与辅助
 
@@ -108,7 +106,7 @@
 | EX-03 | `GetByHashesAndStudentIdAsync([], "S")` | hashes 为空 | 调用 | 返回空列表，无异常 | N/A |
 | EX-04 | `RemoveByUploadRecordIdAsync(Guid.Empty)` | 数据库中无此 id | 调用 | 不抛；`SaveChangesAsync` 不报错 | N/A |
 | EX-05 | `RemoveImageFromRecordAsync` 状态为 Processing | record.Status = Processing | 调用 | `Success == false`；`Message` 非空；不删除任何图片 | N/A |
-| EX-06 | `RotateUploadImageAsync` 0 度为幂等 | rotation=0 | 调用 | 直接返回 true；**不**更新 `UpdatedAt`，**不**重写指纹 | N/A（实现优化项） |
+| EX-06 | Retired endpoint | Zero degrees | POST | No route and no fingerprint changes | REQ-DELETE-04 |
 | EX-07 | `CreateReturnedRecordAsync` OSS 某张下载失败 | 第 1 张下载抛异常 | 调用 | 返回 `Success == false`；对已成功的临时资源不产生回滚指纹；日志记录错误 | N/A |
 | EX-08 | `SafeDeleteOssFilesAsync` 静默失败 | `IOssService.DeleteAsync` 抛 | 被调用 | 不抛；`ILogger.LogWarning` 被调用；外层流程正常完成 | N/A |
 

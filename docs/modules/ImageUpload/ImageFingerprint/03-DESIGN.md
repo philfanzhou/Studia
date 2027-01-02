@@ -43,7 +43,7 @@ src/services/ruoyu.student/
 | `ImageFingerprintRepository.cs` | 将领域模型与 EF Core 实体互相映射，实现仓储接口 | 内部实现可重构，对外契约不变 |
 | `ImageFingerprintEntity.cs` | EF Core 实体类，表名为 `image_fingerprint` | 列名、约束、索引在 DbContext 中配置 |
 | `StudentDbContext.cs` | 定义 `DbSet<ImageFingerprintEntity>`，配置 `(hash, student_id)` 索引与 `upload_record_id` 外键+级联删除 | 变更需走迁移 |
-| `ImageUploadDomainService.cs` | 暴露 `UploadImagesFromStagingAsync` / `AppendImagesToRecordAsync` / `CheckImagesExistAsync` / `RemoveImagesFromRecordAsync` / `RemoveImageFromRecordAsync` / `RotateUploadImageAsync` / `DeleteUploadRecordAsync` 等入口，内部使用 `ComputeSha256Hash` + `IImageFingerprintRepository` 完成去重与指纹维护。`UploadImagesFromStagingAsync` 与 `AppendImagesToRecordAsync` 接受可选参数 `clientHashes`，非空且数量匹配时直接采用、跳过 OSS 下载；为空或数量不匹配时回退到下载 staging 文件计算哈希 | 公开方法签名改变需评审 |
+| `ImageUploadDomainService.cs` | Checks existing fingerprints and maintains them during record and image removal. | Review public contract changes. |
 
 ---
 
@@ -259,25 +259,9 @@ DeleteUploadRecordAsync(id, studentId, deleteOssFiles=true)
 
 已退役（2026-11-30）：`RemoveProcessedImagesAsync` 与 `/api/uploads/{recordId}/remove-processed` 随 Mistake 来源集成一并删除（Emenda #23 已删除调用方）。已有指纹的保留与懒验证仍按 REQ-LAZY / REQ-RECON 执行。
 
-### 3.3 旋转图片路径
+### 3.3 Historical image reads
 
-```
-RotateUploadImageAsync(id, studentId, imageIndex, rotation)
-    │
-    ├─ 1. 下载 OSS 原图 → Common GuardedImageDecoder 旋转 → 保存回 byte[]
-    │
-    ├─ 2. 重新上传到 OSS（可能覆盖原路径）
-    │
-    ├─ 3. ComputeSha256Hash(newBytes) 得到新 hash
-    │
-    ├─ 4. RemoveByOssPathAsync(oldPath)
-    │    └─ 同时 AddRangeAsync([ newFingerprint ])
-    │
-    ├─ 5. 更新 record.ImagePaths[imageIndex] = newPath
-    │    └─ 更新 record.UpdatedAt
-    │
-    └─ 6. IUnitOfWork.SaveChangesAsync
-```
+Reading an existing image never creates a replacement fingerprint.
 
 ### 3.4 存在性预检
 
@@ -394,7 +378,6 @@ FingerprintCleanupWorker.CleanupAsync
 | OSS 上传失败 | `try/catch` + 回滚已上传文件 → 重新抛出 | 原始 `IOException` 或 `HttpRequestException` 冒泡给调用方 |
 | DbUpdateException（数据库唯一冲突兜底） | 冒泡给调用方；由上层转 500 / 业务异常 | `DbUpdateException` |
 | `RemoveImageFromRecordAsync` 越界索引 | 返回 `{ Success=false, Message="图片索引无效" }` | 不抛异常 |
-| `RotateUploadImageAsync` 非法角度 | 返回 `false`，不修改数据库 | 不抛异常 |
 | OSS 删除失败 | `SafeDeleteOssFile(s)Async` 捕获并记录 `Warning` 日志 | 不影响数据库事务结果 |
 | `CheckImagesExistAsync` 空集合输入 | 返回空列表 | 不抛异常 |
 
@@ -410,7 +393,6 @@ FingerprintCleanupWorker.CleanupAsync
 | `Ruoyu.Study.Student.Domain.Repositories.IImageUploadRecordRepository` | 本仓库 Domain | `AddAsync`, `GetByIdAndStudentIdAsync`, `UpdateAsync`, `DeleteAsync`, `GetListAsync` |
 | `Ruoyu.Study.Student.Domain.IUnitOfWork` | 本仓库 Domain | `SaveChangesAsync` |
 | `System.Security.Cryptography.SHA256` | BCL | `HashData(byte[])` |
-| `Common GuardedImageDecoder` (仅 Rotate 路径) | NuGet | `LoadAsync`, `Rotate`, `ToJpeg` |
 | `Microsoft.Extensions.Logging.ILogger<>` | ASP.NET Core | `LogInformation`, `LogWarning`, `LogError` |
 
 ---

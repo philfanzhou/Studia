@@ -166,12 +166,6 @@ public class RemoveImagesFromRecordResponse
     public int RemainingImageCount { get; set; }
 }
 
-public class RotateUploadImageRequest
-{
-    public int ImageIndex { get; set; }
-    public int Rotation { get; set; }
-}
-
 // ========== OSS DTOs ==========
 
 public class GetPresignedUrlRequest

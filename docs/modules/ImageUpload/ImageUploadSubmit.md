@@ -42,7 +42,7 @@ See [original relocation](../../development/OriginalRelocation.md) before upgrad
 
 `GET /api/uploads` without a student filter pages uploads across all existing student profiles, newest uploads first. The optional status filter applies to both the page and the total. An out-of-range page returns an empty list with the matching total.
 
-`GET /api/students/{s}/uploads` and `GET /api/students/{s}/uploads/{recordId}` retain the historical list/detail contract. `imageEntries` contains the existing case-sensitive `path` and `type`, not a shared `imageId`. Existing [record maintenance](./UploadRecordRevision.md), [rotation](./ImageRotation.md) and [historical Emenda integration](../../Integration/Mistake/README.md) are separate from shared originals.
+`GET /api/students/{s}/uploads` and `GET /api/students/{s}/uploads/{recordId}` retain the historical list/detail contract. `imageEntries` contains the existing case-sensitive `path` and `type`, not a shared `imageId`. Existing [record maintenance](./UploadRecordRevision.md), [orientation compatibility](./ImageRotation.md) and [historical Emenda integration](../../Integration/Mistake/README.md) are separate from shared originals.
 
 No cohort can create a record through `POST .../uploads`, `/by-paths` or `/returned`, append via `.../{recordId}/append`, or submit a held chat image via `.../{imageId}/submit`. There is no `from-upload` attachment or record-specific shared-original signing endpoint. Retired methods return 404 or 405 without changing storage, historical rows, fingerprints, or the analysis queue.
 
